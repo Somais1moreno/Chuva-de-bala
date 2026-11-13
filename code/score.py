@@ -7,6 +7,7 @@ from .constantes import (
     DIR_BASE,
     MAX_SAVES_RANKING,
     PENALIDADE_DANO_SOFRIDO,
+    BOSS_LAMPIAO_PONTOS_DERROTA,
     PONTOS_DERROTAR_INIMIGO,
     PONTOS_GOLPE_INIMIGO,
     PONTOS_PEGAR_MUNICAO,
@@ -32,6 +33,9 @@ class GerenciadorScore:
     def registrar_inimigo_derrotado(self):
         self.inimigos_derrotados += 1
         self.score += PONTOS_DERROTAR_INIMIGO
+
+    def registrar_chefe_derrotado(self):
+        self.score += BOSS_LAMPIAO_PONTOS_DERROTA
 
     def registrar_caixa_quebrada(self):
         self.caixas_quebradas += 1

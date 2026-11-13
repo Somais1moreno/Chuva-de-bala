@@ -209,7 +209,7 @@ class Jogo:
             teclas = pg.key.get_pressed()
             obstaculos = self.nivel.obter_obstaculos_solidos()
 
-            # --- Vida anterior para detectar dano ---
+            # Compara no fim do frame para incluir dano de inimigos e projéteis.
             vida_antes = self.jogador.vida
 
             # Atualizar Jogador (com verificação estrita de teclas)
@@ -221,10 +221,8 @@ class Jogo:
                 self.nivel.coletaveis,
                 self.nivel.limite_queda_morte,
             )
-
-            # --- Score: dano sofrido pelo jogador ---
-            if self.jogador.vida < vida_antes:
-                self.score_mgr.registrar_dano_sofrido()
+            if self.jogador.rect.centerx >= X_ARENA_BOSS:
+                self.nivel.ativar_chefe()
 
             # Atualizar Itens Coletáveis e registrar municao coletada
             for item in self.nivel.coletaveis:
@@ -238,10 +236,6 @@ class Jogo:
             # Atualizar Inimigos e detectar derrotas
             for inimigo in self.nivel.inimigos:
                 inimigo.atualizar(dt, self.jogador, obstaculos, self.projeteis)
-                # Detecta inimigo recém-derrotado (vivo=False desta vez)
-                if not inimigo.vivo and id(inimigo) not in self._inimigos_ja_derrotados:
-                    self._inimigos_ja_derrotados.add(id(inimigo))
-                    self.score_mgr.registrar_inimigo_derrotado()
 
             # Atualizar Projéteis
             for p in self.projeteis:
@@ -253,6 +247,18 @@ class Jogo:
                     inimigos=self.nivel.inimigos,
                 )
             self.projeteis = [p for p in self.projeteis if p.ativo]
+
+            if self.jogador.vida < vida_antes:
+                self.score_mgr.registrar_dano_sofrido()
+
+            # Detecta derrotas depois dos projéteis para contabilizar o golpe final no mesmo frame.
+            for inimigo in self.nivel.inimigos:
+                if not inimigo.vivo and id(inimigo) not in self._inimigos_ja_derrotados:
+                    self._inimigos_ja_derrotados.add(id(inimigo))
+                    if inimigo is self.nivel.chefe:
+                        self.score_mgr.registrar_chefe_derrotado()
+                    else:
+                        self.score_mgr.registrar_inimigo_derrotado()
 
             # --- Score: caixas destruídas pelos projéteis ou pela faca ---
             for caixa in self.nivel.caixas:
@@ -272,8 +278,8 @@ class Jogo:
             if self.jogador.vida <= 0:
                 self.estado = EstadoJogo.DERROTA
 
-            # --- Checar Chegada na Arena do Boss → Vitória ---
-            elif self.jogador.rect.x >= X_ARENA_BOSS:
+            # A vitória só acontece depois que Lampião é derrotado.
+            elif self.nivel.chefe_ativado and not self.nivel.chefe.vivo:
                 self._iniciar_vitoria()
 
     def _iniciar_vitoria(self):
@@ -312,7 +318,7 @@ class Jogo:
                 )
             elif self.estado == EstadoJogo.VITORIA:
                 self._desenhar_tela_fim(
-                    "ARENA DO LAMPIAO ALCANCADA!",
+                    "LAMPIAO DERROTADO!",
                     "[R] Jogar Novamente  |  [ESC] Menu",
                     COR_TEXTO_DESTAQUE,
                     score=self._score_final,
@@ -398,6 +404,36 @@ class Jogo:
 
         txt_vida = self.fonte_hud_mini.render(f"VIDA {self.jogador.vida}%", True, COR_BRANCO)
         self.tela.blit(txt_vida, (30, 28))
+
+        if self.nivel.chefe_ativado and self.nivel.chefe.vivo:
+            largura_barra_chefe = 420
+            barra_chefe = pg.Rect(
+                (LARGURA_TELA - largura_barra_chefe) // 2,
+                22,
+                largura_barra_chefe,
+                22,
+            )
+            pg.draw.rect(self.tela, (25, 10, 10), barra_chefe)
+            pg.draw.rect(
+                self.tela,
+                COR_VIDA,
+                (
+                    barra_chefe.x + 2,
+                    barra_chefe.y + 2,
+                    round((barra_chefe.width - 4) * self.nivel.chefe.vida / self.nivel.chefe.vida_max),
+                    barra_chefe.height - 4,
+                ),
+            )
+            pg.draw.rect(self.tela, COR_BRANCO, barra_chefe, 2)
+            nome_chefe = self.fonte_hud_mini.render(
+                "LAMPIAO - FASE 2" if self.nivel.chefe.fase == 2 else "LAMPIAO",
+                True,
+                COR_BRANCO,
+            )
+            self.tela.blit(
+                nome_chefe,
+                (barra_chefe.centerx - nome_chefe.get_width() // 2, barra_chefe.bottom + 4),
+            )
 
         # 2. Contador de Balas (K)
         fundo_mun = pg.Rect(20, 54, 155, 30)

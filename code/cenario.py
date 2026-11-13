@@ -16,6 +16,7 @@ from .constantes import (
     obter_caminho_asset,
 )
 from .inimigo import Inimigo, InimigoAtirador, InimigoMelee
+from .chefe import ChefeLampiao
 
 
 class Plataforma:
@@ -218,11 +219,19 @@ class Nivel:
         self.caixas: list[Caixa] = []
         self.coletaveis: list[ColetavelMunicao] = []
         self.inimigos: list[Inimigo] = []
+        self.chefe = ChefeLampiao(6800, 460)
+        self.chefe_ativado = False
         self.particulas: list[ParticulaMadeira] = []
         self.ponto_inicio_jogador = (120, 450)
         self.limite_queda_morte = 800
 
         self._construir_fase()
+
+    def ativar_chefe(self) -> None:
+        if self.chefe_ativado:
+            return
+        self.inimigos.append(self.chefe)
+        self.chefe_ativado = True
 
     def _construir_fase(self):
         # Paredão esquerdo limite

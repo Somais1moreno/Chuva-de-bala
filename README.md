@@ -14,7 +14,7 @@ O jogador controla um justiceiro sertanejo que deve atravessar uma caatinga host
 
 ## 📋 Requisitos Acadêmicos Atendidos (`Atividade_Pratica.pdf`)
 * **Jogo 2D em Python:** Desenvolvido nativamente em Python com **`pygame-ce`** (Community Edition), resolução 720p (1280x720).
-* **Game Design Completo:** Controle do jogador responsivo + Desafios e inimigos + Condição de Vitória (chegar à arena / derrotar o boss) + Condição de Derrota (vida zerada).
+* **Game Design Completo:** Controle do jogador responsivo + Desafios e inimigos + Condição de Vitória (derrotar o chefe final) + Condição de Derrota (vida zerada).
 * **Menu Principal com Comandos:** Menu estilizado em fonte arcade retrô com todos os comandos visíveis na tela (requisito obrigatório da avaliação).
 * **Código Autoral e Modular:** Arquitetura limpa baseada em POO, separada em módulos e totalmente independente.
 * **Compatibilidade e Paths:** Gestão segura de caminhos relativos via `os.path.join(DIR_BASE, ...)` para compilação suave com **PyInstaller** no Windows.
@@ -45,15 +45,17 @@ O jogador controla um justiceiro sertanejo que deve atravessar uma caatinga host
 ```text
 chuva_de_balas/
 ├── Assets/                     # Recursos visuais (imagens, caixas, fonte retrô PressStart2P)
-├── constantes.py               # ARQUIVO CENTRAL: Danos, vidas, velocidades, cores e parâmetros
-├── config.py                   # Re-exportador de compatibilidade legado
-├── camera.py                   # Câmera suave que acompanha o jogador com limites de nível
-├── cenario.py                  # Plataformas, caixas destrutíveis, abismos e pickups de balas
-├── jogador.py                  # Protagonista: física, pulo de precisão, bloqueio, cura e combate
-├── inimigo.py                  # IA dos inimigos comuns (Melee Hit & Run e Atirador Diagonal)
-├── projetil.py                 # Balas com varredura contínua anti-tunneling
-├── menu.py                     # Tela de menu inicial retrô com painel de comandos
-├── jogo.py                     # Gerenciador de estados, loop principal, parallax e HUD
+├── code/
+│   ├── constantes.py           # Danos, vidas, velocidades, cores e parâmetros
+│   ├── camera.py               # Câmera suave que acompanha o jogador
+│   ├── cenario.py              # Plataformas, caixas, inimigos e pickups
+│   ├── chefe.py                # IA e combate do chefe Lampião
+│   ├── inimigo.py              # IA dos inimigos comuns
+│   ├── jogador.py              # Física, bloqueio, cura e combate do protagonista
+│   ├── projetil.py             # Projéteis do jogador, inimigos e chefe
+│   ├── menu.py                 # Menu principal e ranking
+│   ├── score.py                # Pontuação e recordes
+│   └── jogo.py                 # Loop principal, estados, cenário e HUD
 ├── main.py                     # Ponto de entrada da aplicação
 ├── ROTEIRO_ASSETS.md           # Guia de prompts prontos para geração de arte pixel art 16-bit
 └── README.md                   # Este documento de acompanhamento e documentação
@@ -62,11 +64,12 @@ chuva_de_balas/
 ---
 
 ## ⚖️ Balanceamento Rápido (`constantes.py`)
-Qualquer parâmetro do jogo pode ser alterado diretamente em `constantes.py` sem mexer no código:
+Qualquer parâmetro do jogo pode ser alterado diretamente em `code/constantes.py` sem mexer na lógica:
 * **Física:** `FORCA_PULO = -770.0` (calibrado para superar todas as plataformas altas).
 * **Jogador:** `VIDA_MAX_JOGADOR = 100`, `REMEDIOS_INICIAIS = 5`, `CURA_REMEDIO = 35`, `DANO_PEIXEIRA = 35`, `DANO_BALA = 50`.
 * **Inimigo Melee:** `INIMIGO_MELEE_VIDA = 60`, `INIMIGO_MELEE_VELOCIDADE = 140.0`, `INIMIGO_MELEE_TEMPO_RESPIRO = 0.90s`.
 * **Inimigo Atirador:** `INIMIGO_RANGED_VIDA = 45`, `INIMIGO_RANGED_VELOCIDADE = 115.0`, `INIMIGO_RANGED_COOLDOWN_TIRO = 1.9s`.
+* **Chefe Lampião:** 300 de vida; tiros em leque e esquivas mais frequentes na segunda fase.
 
 ---
 
@@ -81,18 +84,20 @@ Qualquer parâmetro do jogo pode ser alterado diretamente em `constantes.py` sem
    * **Cangaceiro Atirador:** Patrulha ativa vasculhando a área e disparo com mira angular (horizontal e diagonal) que acompanha o herói.
 5. **HUD Retrô Arcade:** Barras de vida, balas douradas, contador verde de remédios, indicador de defesa ativa e barra de progresso até a arena em tempo real.
 6. **Fonte Pixel Arcade:** Integrada a fonte `PressStart2P.ttf` oficial.
+7. **Chefe Lampião — primeira versão funcional:** Ativado ao entrar na arena, com duas fases de combate, tiros em leque, esquiva na fase final, barra de vida e vitória somente após ser derrotado.
 
 ---
 
 ### 🎯 Próximos Passos (Para dar continuidade futura):
-1. **Chefe Final — Lampião (O Rei do Cangaço):**
-   * Programar a arena do chefe (x=6.200 a 7.200px).
-   * IA com disparos de espingarda pesada em leque, esquivas para trás e falas/intimidações.
-2. **Geração e Recorte dos Sprites Definitivos:**
+1. **Balanceamento do Chefe Lampião:**
+   * Testar dificuldade, dano por disparo, intervalos e oportunidades de contra-ataque durante a luta.
+2. **Apresentação do Chefe:**
+   * Adicionar falas/intimidações e aprimorar animações de ataque, dano, esquiva e derrota.
+3. **Geração e Recorte dos Sprites Definitivos:**
    * Utilizar os prompts prontos de [`ROTEIRO_ASSETS.md`](ROTEIRO_ASSETS.md) para gerar as folhas de sprites do herói, inimigos e boss, recortando via script croma-key magenta.
-3. **Telas Finais de Vitória e Derrota:**
-   * Tela de vitória épica celebrando a expulsão de Lampião de Mossoró com pontuação final e tempo decorrido.
-4. **Compilação e Entrega do Trabalho:**
+4. **Polimento das Telas Finais:**
+   * Aprimorar as telas de vitória e derrota com mensagem temática e pontuação final.
+5. **Compilação e Entrega do Trabalho:**
    * Gerar a build para Windows com `pyinstaller --noconfirm --onedir --windowed main.py`.
    * Empacotar pasta com executável e a pasta `Assets/` em arquivo `.zip` para envio ao professor.
 
