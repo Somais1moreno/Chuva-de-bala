@@ -80,8 +80,8 @@ Qualquer parâmetro do jogo pode ser alterado diretamente em `code/constantes.py
 2. **Fase Completa de 7.200 pixels:** 7 seções com abismos calculados, plataformas flutuantes, caixas de cobertura e itens de munição distribuídos.
 3. **Mecânicas Avançadas do Herói:** Sistema de bloqueio com redução de dano (`W`), sistema de cura tático (`Q`) com limite de 5 remédios, ataque melee com peixeira e tiro de pistola.
 4. **IA dos Inimigos Comuns:**
-   * **Cangaceiro Melee:** Ciclo tático *Hit & Run* (investida rápida ➜ golpe de peixeira ➜ recuo veloz ➜ 0.9s de respiro dando abertura para contra-ataque).
-   * **Cangaceiro Atirador:** Patrulha ativa vasculhando a área e disparo com mira angular (horizontal e diagonal) que acompanha o herói.
+   * **Cangaceiro Melee:** Alterna o lado do flanqueio, antecipa a posição do jogador, sinaliza o golpe antes de investir e recua para abrir oportunidade de contra-ataque.
+   * **Cangaceiro Atirador:** Mantém distância de combate, não dispara através de obstáculos, salta para buscar linha de tiro e tenta esquivar de projéteis do jogador.
 5. **HUD Retrô Arcade:** Barras de vida, balas douradas, contador verde de remédios, indicador de defesa ativa e barra de progresso até a arena em tempo real.
 6. **Fonte Pixel Arcade:** Integrada a fonte `PressStart2P.ttf` oficial.
 7. **Chefe Lampião — primeira versão funcional:** Ativado ao entrar na arena, com duas fases de combate, tiros em leque, esquiva na fase final, barra de vida e vitória somente após ser derrotado.
@@ -94,7 +94,7 @@ Qualquer parâmetro do jogo pode ser alterado diretamente em `code/constantes.py
 2. **Apresentação do Chefe:**
    * Adicionar falas/intimidações e aprimorar animações de ataque, dano, esquiva e derrota.
 3. **Geração e Recorte dos Sprites Definitivos:**
-   * Utilizar os prompts prontos de [`ROTEIRO_ASSETS.md`](ROTEIRO_ASSETS.md) para gerar as folhas de sprites do herói, inimigos e boss, recortando via script croma-key magenta.
+   * Completar os sprites do protagonista e do chefe e integrar efeitos visuais de disparo/impacto que ainda não estão ligados ao jogo.
 4. **Polimento das Telas Finais:**
    * Aprimorar as telas de vitória e derrota com mensagem temática e pontuação final.
 5. **Compilação e Entrega do Trabalho:**

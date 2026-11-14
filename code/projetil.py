@@ -1,6 +1,17 @@
 import math
+import os
 import pygame as pg
-from .constantes import ALCANCE_MAX_BALA, COR_MUNICÃO, DANO_BALA, VELOCIDADE_BALA
+from .constantes import (
+    ALCANCE_MAX_BALA,
+    COR_MUNICÃO,
+    DANO_BALA,
+    VELOCIDADE_BALA,
+    obter_caminho_asset,
+)
+
+
+_IMAGEM_PROJETIL_JOGADOR = None
+_TENTOU_CARREGAR_IMAGEM_PROJETIL = False
 
 
 class Projetil:
@@ -98,6 +109,23 @@ class Projetil:
             return
         visivel = camera.aplicar(self.rect)
         if not tela.get_rect().colliderect(visivel):
+            return
+
+        global _IMAGEM_PROJETIL_JOGADOR, _TENTOU_CARREGAR_IMAGEM_PROJETIL
+        if self.do_jogador and not _TENTOU_CARREGAR_IMAGEM_PROJETIL:
+            _TENTOU_CARREGAR_IMAGEM_PROJETIL = True
+            caminho = obter_caminho_asset("tiro_bronze_feicho.png")
+            if os.path.exists(caminho):
+                try:
+                    original = pg.image.load(caminho).convert_alpha()
+                    _IMAGEM_PROJETIL_JOGADOR = pg.transform.scale(original, (34, 12))
+                except (OSError, pg.error) as erro:
+                    print(f"[Aviso] Falha ao carregar sprite do projétil: {erro}")
+
+        if self.do_jogador and _IMAGEM_PROJETIL_JOGADOR:
+            angulo = math.degrees(math.atan2(self.vy, self.vx))
+            imagem = pg.transform.rotate(_IMAGEM_PROJETIL_JOGADOR, -angulo)
+            tela.blit(imagem, imagem.get_rect(center=visivel.center))
             return
 
         cor_bala = COR_MUNICÃO if self.do_jogador else (255, 90, 40)

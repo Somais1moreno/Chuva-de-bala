@@ -54,6 +54,7 @@ class Jogo:
         self.menu = Menu()
 
         self._inicializar_fontes()
+        self._inicializar_assets_hud()
         self._gerar_superficie_ceu()
         self.reiniciar_jogo()
 
@@ -84,6 +85,30 @@ class Jogo:
         self.fonte_aviso = pg.font.SysFont("dejavusansmono", 28, bold=True)
         self.fonte_input = pg.font.SysFont("dejavusansmono", 20, bold=True)
         self.fonte_input_grande = pg.font.SysFont("dejavusansmono", 28, bold=True)
+
+    def _inicializar_assets_hud(self):
+        self.icone_municao = None
+        caminho = obter_caminho_asset("remedio_verde.png")
+        self.icone_remedio = None
+        if os.path.exists(caminho):
+            try:
+                imagem = pg.image.load(caminho).convert_alpha()
+                largura = max(1, round(imagem.get_width() * 24 / imagem.get_height()))
+                self.icone_remedio = pg.transform.scale(imagem, (largura, 24))
+            except (OSError, pg.error) as erro:
+                print(f"[Aviso] Falha ao carregar ícone de remédio do HUD: {erro}")
+
+        caminho_folha = obter_caminho_asset("balas_hud.png")
+        if os.path.exists(caminho_folha):
+            try:
+                folha = pg.image.load(caminho_folha).convert_alpha()
+                area_icone = folha.subsurface(pg.Rect(1140, 390, 85, 130))
+                limites = area_icone.get_bounding_rect(min_alpha=1)
+                if limites.width and limites.height:
+                    bala = area_icone.subsurface(limites).copy()
+                    self.icone_municao = pg.transform.scale(bala, (10, 24))
+            except (OSError, ValueError, pg.error) as erro:
+                print(f"[Aviso] Falha ao carregar ícone de munição do HUD: {erro}")
 
     def _gerar_superficie_ceu(self):
         """Cria e armazena em cache o gradiente do céu de entardecer."""
@@ -368,6 +393,9 @@ class Jogo:
         pg.draw.polygon(self.tela, COR_SERRA_PERTO, pontos_serra_perto)
 
         # 4. Elementos do Nível
+        for decoracao in self.nivel.decoracoes:
+            decoracao.desenhar(self.tela, self.camera)
+
         for plataforma in self.nivel.plataformas:
             plataforma.desenhar(self.tela, self.camera)
 
@@ -439,23 +467,27 @@ class Jogo:
         fundo_mun = pg.Rect(20, 54, 155, 30)
         pg.draw.rect(self.tela, (25, 20, 15), fundo_mun)
         pg.draw.rect(self.tela, COR_MUNICÃO, fundo_mun, 2)
+        if self.icone_municao:
+            self.tela.blit(self.icone_municao, (27, 57))
         txt_mun = self.fonte_hud.render(f"BALAS: {self.jogador.municao}", True, COR_MUNICÃO)
-        self.tela.blit(txt_mun, (28, 62))
+        self.tela.blit(txt_mun, (43, 62))
 
         # 3. Contador de Remédios (Q) - Nova Funcionalidade
-        fundo_rem = pg.Rect(185, 54, 185, 30)
+        fundo_rem = pg.Rect(185, 54, 205, 30)
         pg.draw.rect(self.tela, (15, 30, 20), fundo_rem)
         pg.draw.rect(self.tela, COR_CURA, fundo_rem, 2)
+        if self.icone_remedio:
+            self.tela.blit(self.icone_remedio, (192, 57))
         txt_rem = self.fonte_hud.render(f"REMEDIO: {self.jogador.remedios}/5", True, COR_CURA)
-        self.tela.blit(txt_rem, (193, 62))
+        self.tela.blit(txt_rem, (216, 62))
 
         # 4. Indicador de Bloqueio Ativo (W)
         if self.jogador.bloqueando:
-            fundo_bloq = pg.Rect(380, 54, 130, 30)
+            fundo_bloq = pg.Rect(400, 54, 130, 30)
             pg.draw.rect(self.tela, (15, 25, 45), fundo_bloq)
             pg.draw.rect(self.tela, COR_BLOQUEIO, fundo_bloq, 2)
             txt_bloq = self.fonte_hud.render("DEFESA", True, COR_BLOQUEIO)
-            self.tela.blit(txt_bloq, (405, 62))
+            self.tela.blit(txt_bloq, (425, 62))
 
         # 5. Score — canto superior direito
         txt_score = self.fonte_hud_destaque.render(

@@ -13,8 +13,10 @@ Este roteiro contém o planejamento visual unificado e os **prompts prontos para
 ---
 
 ## 📦 Inventário de Assets
-- **Caixas Destrutíveis recriar em visao 2D (`caixa_intacta.png`, `caixa_danificada.png`, `caixa_destruida.png`):** 3 estados de dano já recortados em canal alpha transparente.
-- **Precisamos Recriar os 3 niveis de caixas pois foram criadas em outro anggulo de visão. vamos fazer agr, esta c
+- **Caixas destrutíveis (`caixa_1.png`, `caixa_2.png`, `caixa_3.png`):** três estados da caixa rústica já adicionados ao jogo: intacta, danificada e destroços após a destruição. As imagens devem manter perspectiva e escala coerentes. Esta é uma caixa de cenário, diferente da caixa coletável de munição (`caixa_municao.png`).
+- **Cenário:** blocos de chão e plataformas de pedra, blocos de tijolo, desfiladeiros, mandacaru, vegetação rasteira, árvore seca e cerca; parte desses assets já está sendo desenhada no cenário.
+- **Combate e inimigos:** sprites de estados do cangaceiro melee e do atirador, projétil do jogador, caixa de munição e efeitos de tiro/impacto.
+- **HUD do jogador:** Moldura e preenchimento da barra de vida, cabaça de cura nos estados cheia/vazia, cartucho de munição e painel do contador.
 ---
 
 ## 📋 Lista de Prompts Prontos para Cópia
@@ -194,6 +196,35 @@ Poses arranged horizontally in a single row:
 5. Defeated pose falling to one knee with hat tipped down.
 Style: Premium 16-bit arcade boss sprite (larger scale than common minions, Neo-Geo / SNES quality).
 Background: Solid pure bright magenta (#FF00FF) flat chroma key background for easy cutout.
+```
+
+---
+
+### 9. ❤️ HUD do Jogador: Vida, Cabaça e Munição
+* **Objetivo:** Criar elementos de interface pequenos e legíveis sobre o cenário, combinando com o visual sertanejo do jogo.
+* **Elementos da folha, separados e alinhados horizontalmente:**
+  1. **Moldura da barra de vida:** Barra horizontal comprida com acabamento de couro escuro, costura e detalhes em metal envelhecido; interior transparente para receber o preenchimento.
+  2. **Preenchimento da vida:** Segmento horizontal vermelho-terra, com brilho discreto, preparado para ser recortado e redimensionado dentro da moldura. Não desenhar números ou palavras.
+  3. **Cabaça cheia:** Ícone pequeno de cabaça sertaneja de água/remédio, feita de fruto seco, com rolha e cordão de couro; líquido verde-âmbar visível e um brilho verde sutil para indicar cura.
+  4. **Cabaça vazia:** A mesma cabaça, sem líquido e com aparência apagada, para representar usos de cura já consumidos.
+  5. **Ícone de munição:** Cartucho dourado de pistola, na vertical e de silhueta simples, reconhecível em tamanho reduzido.
+  6. **Placa do contador de munição:** Pequeno painel de couro escuro com contorno dourado, vazio e sem texto, para exibir a quantidade de balas por código.
+* **Legibilidade:** Silhuetas simples, contorno escuro, alto contraste e poucos detalhes; os ícones devem continuar reconhecíveis quando reduzidos para aproximadamente 24x24 pixels.
+* **Recorte e organização:** Cada peça isolada, sem encostar nas outras e com espaço suficiente para recorte individual. Não incluir personagem, cenário, sombras projetadas, letras, números ou palavras. Usar fundo magenta uniforme `#FF00FF` para remoção por chroma key.
+
+```text
+Generate a 16-bit retro arcade pixel art HUD asset sprite sheet for a 2D action platformer set in the Brazilian Sertão. The game resolution is 1280x720. Use a warm leather, terracotta, aged brass, muted red, and subtle healing-green palette, with crisp dark outlines and a clean SNES / Metal Slug era pixel-art style.
+
+Arrange these separate UI assets horizontally in one row, with generous empty space between every item so each can be cropped independently:
+1. A long horizontal health bar frame made of dark brown leather, visible stitching, and small aged-brass details. Keep its inner area transparent/empty so a variable fill can be drawn underneath.
+2. A separate red-earth health fill segment with a subtle warm highlight, suitable for resizing inside the health frame. Do not include a frame, text, or numbers on the fill.
+3. A small full Brazilian Sertão water gourd / healing cabaça icon made from a dried calabash fruit, with a cork stopper and leather cord. Show a little amber-green liquid and a subtle green healing glint; this represents one available healing use.
+4. The same cabaça icon in an empty, dimmed state, with no visible liquid, to represent a healing use that has been consumed.
+5. A single simple upright golden brass pistol cartridge icon, clearly readable at 24x24 pixels for the ammunition counter.
+6. A compact empty dark-leather ammunition counter plaque with a thin aged-gold border. Leave it blank so the game can render the ammo count in code.
+
+Keep all assets front-facing, flat, compact, and UI-ready, with no perspective that makes them hard to align on screen. Every item must be fully separated and centered in its own space. No characters, scenery, background panels behind the assets, cast shadows, lettering, digits, or words.
+Background: perfectly flat solid chroma-key magenta (#FF00FF), with no gradients or texture, for automatic background removal.
 ```
 
 ---

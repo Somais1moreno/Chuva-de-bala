@@ -94,11 +94,11 @@ TEMPO_INVENCIVEL_JOGADOR = 0.8      # Tempo piscando invulnerável após receber
 DANO_QUEDA_ABISMO = 20              # Dano sofrido ao cair no buraco
 
 # Sistema de Remédios (Cura do Jogador - Q)
-REMEDIOS_INICIAIS = 5               # Quantidade inicial por rodada (não há no mapa)
+REMEDIOS_INICIAIS = 3               # Quantidade inicial por rodada (não há no mapa)
 CURA_REMEDIO = 35                   # Quantidade de HP restaurada por frasco
 
 # Sistema de Bloqueio (Defesa - W)
-FATOR_REDUCAO_BLOQUEIO = 0.75       # 75% de redução no dano recebido enquanto bloqueia
+FATOR_REDUCAO_BLOQUEIO = 0.50       # 50% de redução no dano recebido enquanto bloqueia
 
 # Combate Melee: Peixeira (Faca)
 DANO_PEIXEIRA = 35
@@ -118,19 +118,30 @@ COOLDOWN_TIRO = 0.40                # Intervalo mínimo entre tiros (segundos)
 # 6. INIMIGOS COMUNS (Balanceamento)
 # ==============================================================================
 # Inimigo 1: Cangaceiro de Ataque Curto (Peixeira / Melee)
-INIMIGO_MELEE_VIDA = 60
+INIMIGO_MELEE_VIDA = 80
 INIMIGO_MELEE_VELOCIDADE = 140.0          # Velocidade calibrada de investida
 INIMIGO_MELEE_VELOCIDADE_RECUO = 190.0    # Salto rápido para trás após golpear
 INIMIGO_MELEE_TEMPO_RESPIRO = 0.90        # Janela de respiro para contra-ataque do jogador
 INIMIGO_MELEE_DANO_CONTATO = 15
 INIMIGO_MELEE_DISTANCIA_VISAO = 400
+INIMIGO_MELEE_TEMPO_TELEGRAFO = 0.38
+INIMIGO_MELEE_TEMPO_GOLPE = 0.24
+INIMIGO_MELEE_DISTANCIA_ENGAJAMENTO = 45
+INIMIGO_MELEE_PREVISAO_JOGADOR = 0.18
 
 # Inimigo 2: Cangaceiro Atirador (Pistola / Ranged)
-INIMIGO_RANGED_VIDA = 45
+INIMIGO_RANGED_VIDA = 100
 INIMIGO_RANGED_VELOCIDADE = 115.0         # Patrulha mais ágil vasculhando a plataforma
-INIMIGO_RANGED_DANO_TIRO = 20
+INIMIGO_RANGED_DANO_TIRO = 30
 INIMIGO_RANGED_COOLDOWN_TIRO = 1.9
 INIMIGO_RANGED_DISTANCIA_TIRO = 520       # Campo de visão expandido para tiros diagonais
+INIMIGO_RANGED_DISTANCIA_MINIMA = 190
+INIMIGO_RANGED_DISTANCIA_PREFERIDA = 310
+INIMIGO_RANGED_VELOCIDADE_ESQUIVA = 420.0
+INIMIGO_RANGED_COOLDOWN_ESQUIVA = 1.2
+INIMIGO_RANGED_TEMPO_PREVISAO_PROJETIL = 0.4
+INIMIGO_RANGED_FORCA_PULO_ESQUIVA = -430.0
+INIMIGO_RANGED_COOLDOWN_ESPIADA = 1.5
 
 
 # ==============================================================================

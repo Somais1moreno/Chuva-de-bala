@@ -1,3 +1,4 @@
+import os
 import math
 import pygame as pg
 from .constantes import (
@@ -7,18 +8,76 @@ from .constantes import (
     GRAVIDADE,
     INIMIGO_MELEE_DANO_CONTATO,
     INIMIGO_MELEE_DISTANCIA_VISAO,
+    INIMIGO_MELEE_DISTANCIA_ENGAJAMENTO,
+    INIMIGO_MELEE_PREVISAO_JOGADOR,
+    INIMIGO_MELEE_TEMPO_GOLPE,
     INIMIGO_MELEE_TEMPO_RESPIRO,
+    INIMIGO_MELEE_TEMPO_TELEGRAFO,
     INIMIGO_MELEE_VELOCIDADE,
     INIMIGO_MELEE_VELOCIDADE_RECUO,
     INIMIGO_MELEE_VIDA,
+    INIMIGO_RANGED_COOLDOWN_ESPIADA,
+    INIMIGO_RANGED_COOLDOWN_ESQUIVA,
     INIMIGO_RANGED_COOLDOWN_TIRO,
     INIMIGO_RANGED_DANO_TIRO,
+    INIMIGO_RANGED_DISTANCIA_MINIMA,
+    INIMIGO_RANGED_DISTANCIA_PREFERIDA,
     INIMIGO_RANGED_DISTANCIA_TIRO,
+    INIMIGO_RANGED_FORCA_PULO_ESQUIVA,
+    INIMIGO_RANGED_TEMPO_PREVISAO_PROJETIL,
     INIMIGO_RANGED_VELOCIDADE,
+    INIMIGO_RANGED_VELOCIDADE_ESQUIVA,
     INIMIGO_RANGED_VIDA,
     VELOCIDADE_TERMINAL,
+    obter_caminho_asset,
 )
 from .projetil import Projetil
+
+
+_CACHE_SPRITES_INIMIGOS: dict[str, pg.Surface | None] = {}
+_CACHE_SPRITES_INIMIGOS_REDIMENSIONADOS: dict[
+    tuple[str, int, bool],
+    pg.Surface,
+] = {}
+
+
+def _desenhar_sprite_inimigo(
+    tela: pg.Surface,
+    rect: pg.Rect,
+    nome_arquivo: str,
+    olhando_direita: bool,
+) -> bool:
+    if nome_arquivo not in _CACHE_SPRITES_INIMIGOS:
+        caminho = obter_caminho_asset(nome_arquivo)
+        try:
+            _CACHE_SPRITES_INIMIGOS[nome_arquivo] = (
+                pg.image.load(caminho).convert_alpha()
+                if os.path.exists(caminho)
+                else None
+            )
+        except (OSError, pg.error) as erro:
+            print(f"[Aviso] Falha ao carregar sprite {nome_arquivo}: {erro}")
+            _CACHE_SPRITES_INIMIGOS[nome_arquivo] = None
+
+    imagem_original = _CACHE_SPRITES_INIMIGOS[nome_arquivo]
+    if not imagem_original:
+        return False
+
+    chave = (nome_arquivo, max(1, rect.height), not olhando_direita)
+    if chave not in _CACHE_SPRITES_INIMIGOS_REDIMENSIONADOS:
+        altura = chave[1]
+        largura = max(
+            1,
+            round(imagem_original.get_width() * altura / imagem_original.get_height()),
+        )
+        imagem = pg.transform.scale(imagem_original, (largura, altura))
+        if chave[2]:
+            imagem = pg.transform.flip(imagem, True, False)
+        _CACHE_SPRITES_INIMIGOS_REDIMENSIONADOS[chave] = imagem
+
+    imagem = _CACHE_SPRITES_INIMIGOS_REDIMENSIONADOS[chave]
+    tela.blit(imagem, imagem.get_rect(midbottom=rect.midbottom))
+    return True
 
 
 class Inimigo:
@@ -101,15 +160,22 @@ class Inimigo:
         sensor = pg.Rect(sensor_x, self.rect.bottom, 8, 8)
         return not any(sensor.colliderect(obs) for obs in obstaculos)
 
+    def ha_piso_na_direcao(self, direcao: int, obstaculos: list[pg.Rect]) -> bool:
+        sensor_x = self.rect.right + 4 if direcao > 0 else self.rect.left - 12
+        sensor = pg.Rect(sensor_x, self.rect.bottom, 8, 8)
+        return any(sensor.colliderect(obs) for obs in obstaculos)
+
 
 class InimigoMelee(Inimigo):
     """
     Cangaceiro Melee com Peixeira.
-    Ciclo dinâmico: Patrulha -> Investida Rápida -> Golpe -> Recuo Tático -> Respiro -> Nova Investida.
+    Flanqueia, anuncia o golpe, investe e recua para abrir uma janela de contra-ataque.
     """
 
     ESTADO_PATRULHA = "patrulha"
-    ESTADO_INVESTIDA = "investida"
+    ESTADO_FLANQUEIO = "flanqueio"
+    ESTADO_TELEGRAFO = "telegrafo"
+    ESTADO_GOLPE = "golpe"
     ESTADO_RECUO = "recuo"
     ESTADO_RESPIRO = "respiro"
 
@@ -124,6 +190,9 @@ class InimigoMelee(Inimigo):
         self.tempo_estado = 0.0
         self.animacao_ataque_tempo = 0.0
         self.tempo_anim_passo = 0.0
+        self.lado_flanco = 1
+        self.primeiro_flanco = True
+        self.direcao_golpe = 1
 
     def atualizar(self, dt: float, jogador, obstaculos: list[pg.Rect], lista_projeteis: list = None) -> None:
         if not self.vivo:
@@ -140,43 +209,60 @@ class InimigoMelee(Inimigo):
 
         dist_x = jogador.rect.centerx - self.rect.centerx
         dist_y = abs(jogador.rect.centery - self.rect.centery)
-        dist_abs = abs(dist_x)
-        jogador_detectado = dist_abs <= self.distancia_visao and dist_y <= 90
+        jogador_detectado = abs(dist_x) <= self.distancia_visao and dist_y <= 90
 
-        # Máquina de estados de combate (Investida / Recuo / Respiro)
         if self.estado_combate == self.ESTADO_PATRULHA:
             if jogador_detectado:
-                self.estado_combate = self.ESTADO_INVESTIDA
+                if self.primeiro_flanco:
+                    self.lado_flanco = -1 if jogador.olhando_direita else 1
+                    self.primeiro_flanco = False
+                self.estado_combate = self.ESTADO_FLANQUEIO
             else:
-                # Patrulha calma pela plataforma
                 if self.no_chao and self.verificar_borda_frente(obstaculos):
                     self.olhando_direita = not self.olhando_direita
                 dir_mov = 1 if self.olhando_direita else -1
                 self.vx = dir_mov * (self.velocidade_investida * 0.55)
 
-        elif self.estado_combate == self.ESTADO_INVESTIDA:
-            self.olhando_direita = dist_x > 0
+        elif self.estado_combate == self.ESTADO_FLANQUEIO:
+            alvo_flanco = jogador.rect.centerx + self.lado_flanco * INIMIGO_MELEE_DISTANCIA_ENGAJAMENTO
+            dist_flanco = alvo_flanco - self.rect.centerx
+            self.olhando_direita = dist_flanco > 0
             dir_mov = 1 if self.olhando_direita else -1
-
-            # Não corre se houver abismo entre ele e o jogador na plataforma
-            if self.no_chao and self.verificar_borda_frente(obstaculos):
+            if abs(dist_flanco) <= 18:
                 self.vx = 0.0
+                self.estado_combate = self.ESTADO_TELEGRAFO
+                self.tempo_estado = INIMIGO_MELEE_TEMPO_TELEGRAFO
+                self.direcao_golpe = 1 if dist_x > 0 else -1
             else:
-                self.vx = dir_mov * self.velocidade_investida
+                if self.no_chao and self.verificar_borda_frente(obstaculos):
+                    self.vx = 0.0
+                else:
+                    self.vx = dir_mov * self.velocidade_investida
 
-            # Se atingir distância de ataque (46px), desfere o golpe e entra em recuo
-            if dist_abs <= 46 and dist_y <= 60:
-                self.animacao_ataque_tempo = 0.22
+        elif self.estado_combate == self.ESTADO_TELEGRAFO:
+            self.vx = 0.0
+            if self.tempo_estado <= 0:
+                previsto_x = jogador.rect.centerx + jogador.vx * INIMIGO_MELEE_PREVISAO_JOGADOR
+                self.direcao_golpe = 1 if previsto_x > self.rect.centerx else -1
+                self.olhando_direita = self.direcao_golpe > 0
+                self.estado_combate = self.ESTADO_GOLPE
+                self.tempo_estado = INIMIGO_MELEE_TEMPO_GOLPE
+                self.animacao_ataque_tempo = INIMIGO_MELEE_TEMPO_GOLPE
+
+        elif self.estado_combate == self.ESTADO_GOLPE:
+            self.vx = self.direcao_golpe * self.velocidade_investida * 2.0
+            if self.rect.colliderect(jogador.rect) and dist_y <= 75:
                 jogador.receber_dano(self.dano_contato)
-                # Inicia recuo tático imediato para trás por 0.28s
                 self.estado_combate = self.ESTADO_RECUO
                 self.tempo_estado = 0.28
-                dir_recuo = -1 if self.olhando_direita else 1
-                self.vx = dir_recuo * self.velocidade_recuo
+                self.vx = -self.direcao_golpe * self.velocidade_recuo
+            elif self.tempo_estado <= 0:
+                self.estado_combate = self.ESTADO_RECUO
+                self.tempo_estado = 0.28
+                self.vx = -self.direcao_golpe * self.velocidade_recuo
 
         elif self.estado_combate == self.ESTADO_RECUO:
-            # Salta para trás recuando do jogador
-            dir_recuo = -1 if self.olhando_direita else 1
+            dir_recuo = -self.direcao_golpe
             if self.no_chao and self.verificar_borda_atras(obstaculos):
                 self.vx = 0.0
                 self.estado_combate = self.ESTADO_RESPIRO
@@ -184,18 +270,16 @@ class InimigoMelee(Inimigo):
             else:
                 self.vx = dir_recuo * self.velocidade_recuo
 
-            if self.tempo_estado <= 0 or dist_abs >= 130:
+            if self.tempo_estado <= 0:
                 self.vx = 0.0
                 self.estado_combate = self.ESTADO_RESPIRO
                 self.tempo_estado = INIMIGO_MELEE_TEMPO_RESPIRO
 
         elif self.estado_combate == self.ESTADO_RESPIRO:
-            # Guarda aberta dando respiro e janela para o jogador contra-atacar
-            self.olhando_direita = dist_x > 0
             self.vx = 0.0
             if self.tempo_estado <= 0:
-                # Volta a investir contra o jogador se ele ainda estiver perto
-                self.estado_combate = self.ESTADO_INVESTIDA if jogador_detectado else self.ESTADO_PATRULHA
+                self.lado_flanco *= -1
+                self.estado_combate = self.ESTADO_FLANQUEIO if jogador_detectado else self.ESTADO_PATRULHA
 
         if abs(self.vx) > 10:
             self.tempo_anim_passo += dt * 9.0
@@ -209,6 +293,41 @@ class InimigoMelee(Inimigo):
         visivel = camera.aplicar(self.rect)
         if not tela.get_rect().colliderect(visivel):
             return
+
+        if not self.vivo:
+            if _desenhar_sprite_inimigo(
+                tela,
+                visivel,
+                "inimigo1/ajoelhado_caido.png",
+                self.olhando_direita,
+            ):
+                return
+
+        if self.vivo:
+            if self.tempo_dano > 0:
+                estado = "inimigo1/recebendo_dano.png"
+            elif self.estado_combate == self.ESTADO_TELEGRAFO:
+                estado = "inimigo1/iniciando_ataque.png"
+            elif self.animacao_ataque_tempo > 0:
+                estado = "inimigo1/finalizando_ataque.png"
+            elif abs(self.vx) > 10:
+                estado = "inimigo1/correndo_direita.png"
+            elif self.estado_combate == self.ESTADO_RESPIRO:
+                estado = "inimigo1/parado_faca_empe.png"
+            else:
+                estado = "inimigo1/parado_direita.png"
+            if _desenhar_sprite_inimigo(
+                tela,
+                visivel,
+                estado,
+                self.olhando_direita,
+            ):
+                if self.vida < self.vida_max:
+                    barra_bg = pg.Rect(visivel.centerx - 18, visivel.y - 8, 36, 5)
+                    larg_hp = int((self.vida / self.vida_max) * 36)
+                    pg.draw.rect(tela, (30, 15, 15), barra_bg)
+                    pg.draw.rect(tela, COR_VIDA, (barra_bg.x, barra_bg.y, larg_hp, 5))
+                return
 
         direcao = 1 if self.olhando_direita else -1
 
@@ -243,7 +362,13 @@ class InimigoMelee(Inimigo):
         pg.draw.ellipse(tela, (55, 30, 15), chapeu_rect, 2)
 
         # 4. Braço com a Peixeira
-        if self.animacao_ataque_tempo > 0:
+        if self.estado_combate == self.ESTADO_TELEGRAFO:
+            mao_x = visivel.centerx + (14 * direcao)
+            mao_y = visivel.y + 32
+            ponta_faca = (mao_x + (18 * direcao), mao_y - 15)
+            pg.draw.line(tela, cor_corpo, (visivel.centerx, visivel.y + 30), (mao_x, mao_y), 5)
+            pg.draw.line(tela, (255, 170, 55), (mao_x, mao_y), ponta_faca, 4)
+        elif self.animacao_ataque_tempo > 0:
             mao_x = visivel.centerx + (26 * direcao)
             mao_y = visivel.y + 30
             pg.draw.line(tela, (230, 230, 245), (mao_x, mao_y), (mao_x + (22 * direcao), mao_y - 4), 4)
@@ -285,6 +410,8 @@ class InimigoAtirador(Inimigo):
         self.animacao_disparo_tempo = 0.0
         self.angulo_mira = 0.0  # Ângulo do cano em direção ao jogador
         self.tempo_anim_passo = 0.0
+        self.tempo_recarga_esquiva = 0.0
+        self.tempo_recarga_espiada = 0.0
 
     def atualizar(self, dt: float, jogador, obstaculos: list[pg.Rect], lista_projeteis: list) -> None:
         if not self.vivo:
@@ -298,27 +425,67 @@ class InimigoAtirador(Inimigo):
             self.tempo_recarga -= dt
         if self.animacao_disparo_tempo > 0:
             self.animacao_disparo_tempo -= dt
+        self.tempo_recarga_esquiva = max(0.0, self.tempo_recarga_esquiva - dt)
+        self.tempo_recarga_espiada = max(0.0, self.tempo_recarga_espiada - dt)
 
+        dx = jogador.rect.centerx - self.rect.centerx
+        dy = jogador.rect.centery - self.rect.centery
+        dist_total = math.hypot(dx, dy)
+        self.olhando_direita = dx > 0
         origem_x = self.rect.right if self.olhando_direita else self.rect.left
         origem_y = self.rect.centery - 8
-
         dx = jogador.rect.centerx - origem_x
         dy = jogador.rect.centery - origem_y
-        dist_total = math.hypot(dx, dy)
 
         # Verifica se o jogador está dentro do campo de visão (520px)
         jogador_no_alcance = dist_total <= self.alcance_tiro and abs(dy) <= 260
+        linha_de_tiro_livre = self._linha_de_tiro_livre(
+            (origem_x, origem_y),
+            jogador.rect.center,
+            obstaculos,
+        )
+
+        proj_ameacador = self._projetil_ameacador(self.rect, lista_projeteis)
+        if proj_ameacador is not None and self.tempo_recarga_esquiva <= 0:
+            self.tempo_recarga_esquiva = INIMIGO_RANGED_COOLDOWN_ESQUIVA
+            proj_x = proj_ameacador[0]
+            direcao_esquiva = -1 if proj_x > self.rect.centerx else 1
+            if self.no_chao and not self.ha_piso_na_direcao(direcao_esquiva, obstaculos):
+                direcao_esquiva *= -1
+            self.vx = direcao_esquiva * INIMIGO_RANGED_VELOCIDADE_ESQUIVA
+            if self.no_chao:
+                self.vy = INIMIGO_RANGED_FORCA_PULO_ESQUIVA
+                self.no_chao = False
+            self.aplicar_fisica_e_colisoes(dt, obstaculos)
+            return
 
         if jogador_no_alcance:
-            # Mira diretamente no herói
             self.olhando_direita = dx > 0
             self.angulo_mira = math.atan2(dy, dx)
 
-            # Para para disparar
-            self.vx = 0.0
+            if dist_total < INIMIGO_RANGED_DISTANCIA_MINIMA:
+                self.vx = -math.copysign(self.velocidade_patrulha, dx)
+            elif dist_total > INIMIGO_RANGED_DISTANCIA_PREFERIDA:
+                self.vx = math.copysign(self.velocidade_patrulha * 0.7, dx)
+            else:
+                self.vx = 0.0
+            if self.no_chao and self.vx != 0:
+                direcao_movimento = 1 if self.vx > 0 else -1
+                if not self.ha_piso_na_direcao(direcao_movimento, obstaculos):
+                    self.vx = 0.0
 
-            # Disparo angular (horizontal ou diagonal) quando recarregado
-            if self.tempo_recarga <= 0:
+            if not linha_de_tiro_livre:
+                self.vx = math.copysign(self.velocidade_patrulha, dx)
+                if self.no_chao:
+                    direcao_movimento = 1 if self.vx > 0 else -1
+                    if not self.ha_piso_na_direcao(direcao_movimento, obstaculos):
+                        self.vx = 0.0
+                if self.no_chao and self.tempo_recarga_espiada <= 0:
+                    self.vy = INIMIGO_RANGED_FORCA_PULO_ESQUIVA
+                    self.no_chao = False
+                    self.tempo_recarga_espiada = INIMIGO_RANGED_COOLDOWN_ESPIADA
+
+            if linha_de_tiro_livre and self.tempo_recarga <= 0:
                 self.tempo_recarga = INIMIGO_RANGED_COOLDOWN_TIRO
                 self.animacao_disparo_tempo = 0.24
 
@@ -339,13 +506,7 @@ class InimigoAtirador(Inimigo):
                 proj.dano = self.dano_tiro
                 lista_projeteis.append(proj)
 
-            # Se o jogador se aproximar perigosamente (< 95px), tenta recuar
-            if dist_total < 95 and self.no_chao and not self.verificar_borda_atras(obstaculos):
-                recuo_dir = -1 if self.olhando_direita else 1
-                self.vx = recuo_dir * (self.velocidade_patrulha * 0.75)
-
         else:
-            # Patrulha ativa: caminha vasculhando a plataforma
             if self.no_chao and self.verificar_borda_frente(obstaculos):
                 self.olhando_direita = not self.olhando_direita
             dir_mov = 1 if self.olhando_direita else -1
@@ -357,6 +518,46 @@ class InimigoAtirador(Inimigo):
 
         self.aplicar_fisica_e_colisoes(dt, obstaculos)
 
+    @staticmethod
+    def _linha_de_tiro_livre(
+        inicio: tuple[int, int],
+        fim: tuple[int, int],
+        obstaculos: list[pg.Rect],
+    ) -> bool:
+        for obstaculo in obstaculos:
+            if obstaculo.collidepoint(inicio) or obstaculo.collidepoint(fim):
+                continue
+            if obstaculo.clipline(inicio, fim):
+                return False
+        return True
+
+    @staticmethod
+    def _projetil_ameacador(
+        alvo: pg.Rect,
+        lista_projeteis: list,
+    ) -> tuple[float, float] | None:
+        for projetil in lista_projeteis or []:
+            if not projetil.ativo or not projetil.do_jogador:
+                continue
+
+            velocidade_quadrada = projetil.vx**2 + projetil.vy**2
+            if velocidade_quadrada == 0:
+                continue
+
+            dx = alvo.centerx - projetil.x
+            dy = alvo.centery - projetil.y
+            tempo = (dx * projetil.vx + dy * projetil.vy) / velocidade_quadrada
+            if not 0 < tempo <= INIMIGO_RANGED_TEMPO_PREVISAO_PROJETIL:
+                continue
+
+            x_futuro = projetil.x + projetil.vx * tempo
+            y_futuro = projetil.y + projetil.vy * tempo
+            hitbox_prevista = alvo.inflate(projetil.largura, projetil.altura)
+            if hitbox_prevista.collidepoint(round(x_futuro), round(y_futuro)):
+                return projetil.x, projetil.y
+
+        return None
+
     def desenhar(self, tela: pg.Surface, camera) -> None:
         if not self.vivo and self.tempo_morte <= 0:
             return
@@ -364,6 +565,33 @@ class InimigoAtirador(Inimigo):
         visivel = camera.aplicar(self.rect)
         if not tela.get_rect().colliderect(visivel):
             return
+
+        if not self.vivo:
+            if _desenhar_sprite_inimigo(
+                tela,
+                visivel,
+                "inimigo2/caindo.png",
+                self.olhando_direita,
+            ):
+                return
+
+        if self.vivo:
+            if self.animacao_disparo_tempo > 0:
+                estado = "inimigo2/atirando_fogo_cano_direita.png"
+            elif abs(self.vx) > 10:
+                estado = "inimigo2/correndo.png"
+            elif not self.olhando_direita:
+                estado = "inimigo2/mirando_esquerda.png"
+            else:
+                estado = "inimigo2/mirando_direita.png"
+            olhando_direita = estado != "inimigo2/mirando_esquerda.png"
+            if _desenhar_sprite_inimigo(tela, visivel, estado, olhando_direita):
+                if self.vida < self.vida_max:
+                    barra_bg = pg.Rect(visivel.centerx - 18, visivel.y - 8, 36, 5)
+                    larg_hp = int((self.vida / self.vida_max) * 36)
+                    pg.draw.rect(tela, (30, 15, 15), barra_bg)
+                    pg.draw.rect(tela, COR_VIDA, (barra_bg.x, barra_bg.y, larg_hp, 5))
+                return
 
         if self.tempo_dano > 0 and (int(self.tempo_dano * 18) % 2 == 0):
             cor_corpo = (240, 80, 80)

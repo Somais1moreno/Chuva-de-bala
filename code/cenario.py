@@ -19,14 +19,84 @@ from .inimigo import Inimigo, InimigoAtirador, InimigoMelee
 from .chefe import ChefeLampiao
 
 
+_CACHE_IMAGENS: dict[str, pg.Surface | None] = {}
+
+
+def _carregar_imagem(nome_arquivo: str) -> pg.Surface | None:
+    if nome_arquivo not in _CACHE_IMAGENS:
+        caminho = obter_caminho_asset(nome_arquivo)
+        try:
+            _CACHE_IMAGENS[nome_arquivo] = (
+                pg.image.load(caminho).convert_alpha()
+                if os.path.exists(caminho)
+                else None
+            )
+        except (OSError, pg.error) as erro:
+            print(f"[Aviso] Falha ao carregar {nome_arquivo}: {erro}")
+            _CACHE_IMAGENS[nome_arquivo] = None
+    return _CACHE_IMAGENS[nome_arquivo]
+
+
 class Plataforma:
+    _textura_chao = None
+    _textura_flutuante = None
+
     def __init__(self, x: int, y: int, largura: int, altura: int, tipo: str = "chao"):
         self.rect = pg.Rect(x, y, largura, altura)
         self.tipo = tipo  # 'chao', 'flutuante', 'parede'
+        self._textura_renderizada = None
 
     def desenhar(self, tela: pg.Surface, camera) -> None:
         visivel = camera.aplicar(self.rect)
         if not tela.get_rect().colliderect(visivel):
+            return
+
+        if self.tipo == "flutuante":
+            if Plataforma._textura_flutuante is None:
+                Plataforma._textura_flutuante = _carregar_imagem(
+                    "pedra_retangulo_flutuante.png"
+                )
+            textura = Plataforma._textura_flutuante
+        elif self.tipo == "chao":
+            if Plataforma._textura_chao is None:
+                Plataforma._textura_chao = _carregar_imagem(
+                    "chao_pedra_retangulo.png"
+                )
+            textura = Plataforma._textura_chao
+        else:
+            textura = None
+
+        if textura:
+            if self._textura_renderizada is None:
+                if self.tipo == "flutuante":
+                    self._textura_renderizada = pg.transform.scale(
+                        textura,
+                        self.rect.size,
+                    )
+                else:
+                    largura_tile = round(
+                        textura.get_width() * self.rect.height / textura.get_height()
+                    )
+                    self._textura_renderizada = pg.transform.scale(
+                        textura,
+                        (largura_tile, self.rect.height),
+                    )
+            if self.tipo == "flutuante":
+                tela.blit(self._textura_renderizada, visivel)
+            else:
+                largura_tile = self._textura_renderizada.get_width()
+                for x in range(visivel.left, visivel.right, largura_tile):
+                    area = pg.Rect(
+                        x,
+                        visivel.top,
+                        min(largura_tile, visivel.right - x),
+                        visivel.height,
+                    )
+                    tela.blit(
+                        self._textura_renderizada,
+                        area,
+                        area=pg.Rect(0, 0, area.width, area.height),
+                    )
             return
 
         # Fundo rochoso
@@ -73,6 +143,7 @@ class Caixa:
     _img_intacta = None
     _img_danificada = None
     _img_destruida = None
+    TEMPO_EFEITO_DESTRUICAO = 0.30
 
     def __init__(self, x: int, y: int, tamanho: int = TAMANHO_CAIXA):
         self.rect = pg.Rect(x, y, tamanho, tamanho)
@@ -81,6 +152,7 @@ class Caixa:
         self.tamanho = tamanho
         self.vida = VIDA_CAIXA
         self.destruida = False
+        self.tempo_efeito_destruicao = 0.0
         self._carregar_imagens()
 
     @classmethod
@@ -88,19 +160,9 @@ class Caixa:
         if cls._imagens_carregadas:
             return
         cls._imagens_carregadas = True
-        try:
-            p_int = obter_caminho_asset("caixa_intacta.png")
-            p_dan = obter_caminho_asset("caixa_danificada.png")
-            p_des = obter_caminho_asset("caixa_destruida.png")
-
-            if os.path.exists(p_int):
-                cls._img_intacta = pg.image.load(p_int).convert_alpha()
-            if os.path.exists(p_dan):
-                cls._img_danificada = pg.image.load(p_dan).convert_alpha()
-            if os.path.exists(p_des):
-                cls._img_destruida = pg.image.load(p_des).convert_alpha()
-        except Exception as erro:
-            print(f"[Aviso] Falha ao carregar imagens das caixas: {erro}")
+        cls._img_intacta = _carregar_imagem("caixa_1.png")
+        cls._img_danificada = _carregar_imagem("caixa_2.png")
+        cls._img_destruida = _carregar_imagem("caixa_3.png")
 
     def receber_dano(self, dano: int = 1) -> bool:
         if self.destruida:
@@ -108,6 +170,7 @@ class Caixa:
         self.vida -= dano
         if self.vida <= 0:
             self.destruida = True
+            self.tempo_efeito_destruicao = self.TEMPO_EFEITO_DESTRUICAO
             return True
         return False
 
@@ -118,6 +181,10 @@ class Caixa:
         caixas: list["Caixa"],
     ) -> None:
         if self.destruida:
+            self.tempo_efeito_destruicao = max(
+                0.0,
+                self.tempo_efeito_destruicao - dt,
+            )
             return
 
         y_anterior = self.y
@@ -155,26 +222,30 @@ class Caixa:
         self.rect.y = round(self.y)
 
     def desenhar(self, tela: pg.Surface, camera) -> None:
-        # Se estiver destruída, não desenha nada (corrige o bug do quadrado marrom)
-        if self.destruida:
-            return
-
         visivel = camera.aplicar(self.rect)
-        if not tela.get_rect().colliderect(visivel):
+        if not tela.get_rect().colliderect(visivel.inflate(self.tamanho, self.tamanho)):
             return
 
         img = None
-        if self.vida >= 3 and self._img_intacta:
-            img = self._img_intacta
-        elif self.vida == 2 and self._img_danificada:
-            img = self._img_danificada
-        elif self.vida == 1 and self._img_destruida:
+        if self.destruida and self.tempo_efeito_destruicao > 0:
             img = self._img_destruida
+        elif self.vida >= 3 and self._img_intacta:
+            img = self._img_intacta
+        elif self.vida <= 2 and self._img_danificada:
+            img = self._img_danificada
 
         if img:
-            img_redim = pg.transform.smoothscale(img, (self.tamanho, self.tamanho))
-            tela.blit(img_redim, visivel)
+            if self.destruida:
+                largura = round(self.tamanho * img.get_width() / img.get_height())
+                img_redim = pg.transform.scale(img, (largura, self.tamanho))
+                destino = img_redim.get_rect(midbottom=visivel.midbottom)
+            else:
+                img_redim = pg.transform.scale(img, (self.tamanho, self.tamanho))
+                destino = visivel
+            tela.blit(img_redim, destino)
         else:
+            if self.destruida:
+                return
             cor = (150, 100, 50) if self.vida == 3 else (120, 80, 40)
             pg.draw.rect(tela, cor, visivel)
             pg.draw.rect(tela, (60, 40, 20), visivel, 3)
@@ -185,11 +256,15 @@ class Caixa:
 
 
 class ColetavelMunicao:
+    _imagem = None
+
     def __init__(self, x: int, y: int, quantidade: int = MUNICAO_POR_COLETAVEL):
         self.rect = pg.Rect(x, y, 28, 28)
         self.quantidade = quantidade
         self.coletado = False
         self.tempo_animacao = 0.0
+        if ColetavelMunicao._imagem is None:
+            ColetavelMunicao._imagem = _carregar_imagem("caixa_municao.png")
 
     def atualizar(self, dt: float):
         self.tempo_animacao += dt * 4.0
@@ -205,10 +280,49 @@ class ColetavelMunicao:
         offset_y = round(math.sin(self.tempo_animacao) * 4)
         pos = visivel.move(0, offset_y)
 
+        if self._imagem:
+            imagem = pg.transform.scale(self._imagem, pos.size)
+            tela.blit(imagem, pos)
+            return
+
         pg.draw.rect(tela, (70, 50, 30), pos)
         pg.draw.rect(tela, COR_MUNICÃO, pos, 2)
         pg.draw.circle(tela, COR_MUNICÃO, (pos.centerx - 5, pos.centery), 3)
         pg.draw.circle(tela, COR_MUNICÃO, (pos.centerx + 5, pos.centery), 3)
+
+
+class Decoracao:
+    def __init__(
+        self,
+        x: int,
+        base_y: int,
+        nome_arquivo: str,
+        altura: int,
+        inverter: bool = False,
+    ):
+        self.imagem = _carregar_imagem(nome_arquivo)
+        self.base_y = base_y
+        self.inverter = inverter
+        self.tamanho = None
+        if self.imagem:
+            proporcao = altura / self.imagem.get_height()
+            self.tamanho = (
+                max(1, round(self.imagem.get_width() * proporcao)),
+                altura,
+            )
+
+        self.x = x
+
+    def desenhar(self, tela: pg.Surface, camera) -> None:
+        if not self.imagem or not self.tamanho:
+            return
+        imagem = pg.transform.scale(self.imagem, self.tamanho)
+        if self.inverter:
+            imagem = pg.transform.flip(imagem, True, False)
+        pos_x, pos_y = camera.aplicar_pos(self.x, self.base_y - self.tamanho[1])
+        destino = imagem.get_rect(midbottom=(round(pos_x), round(pos_y + self.tamanho[1])))
+        if tela.get_rect().colliderect(destino):
+            tela.blit(imagem, destino)
 
 
 class Nivel:
@@ -222,6 +336,7 @@ class Nivel:
         self.chefe = ChefeLampiao(6800, 460)
         self.chefe_ativado = False
         self.particulas: list[ParticulaMadeira] = []
+        self.decoracoes: list[Decoracao] = []
         self.ponto_inicio_jogador = (120, 450)
         self.limite_queda_morte = 800
 
@@ -235,7 +350,7 @@ class Nivel:
 
     def _construir_fase(self):
         # Paredão esquerdo limite
-        self.plataformas.append(Plataforma(-50, 0, 50, 720))
+        self.plataformas.append(Plataforma(-50, 0, 50, 720, tipo="parede"))
 
         # ======================================================================
         # SEÇÃO 1: Entrada do Sertão (0 a 950px)
@@ -340,7 +455,29 @@ class Nivel:
         self.caixas.append(Caixa(7050, 492))
 
         # Paredão direito final da fase
-        self.plataformas.append(Plataforma(LARGURA_NIVEL_PADRAO, 0, 80, 720))
+        self.plataformas.append(
+            Plataforma(LARGURA_NIVEL_PADRAO, 0, 80, 720, tipo="parede")
+        )
+
+        self.decoracoes.extend([
+            Decoracao(260, 560, "arvore_seca.png", 145),
+            Decoracao(830, 560, "mandacaru.png", 110),
+            Decoracao(1320, 560, "cacto_rasteiro_moita.png", 78),
+            Decoracao(1880, 560, "cerca_pela_metade.png", 90),
+            Decoracao(2860, 560, "arvore_seca.png", 130, inverter=True),
+            Decoracao(4150, 560, "cerca_pela_metade.png", 90, inverter=True),
+            Decoracao(5300, 560, "cacto_rasteiro_moita.png", 78),
+            Decoracao(6260, 560, "mandacaru.png", 100),
+            Decoracao(7160, 560, "arvore_seca.png", 140, inverter=True),
+            Decoracao(950, 560, "desfiladeiro1.png", 230),
+            Decoracao(1940, 560, "desfiladeiro2.png", 230, inverter=True),
+            Decoracao(2980, 560, "desfiladeiro1.png", 210),
+            Decoracao(4220, 560, "desfiladeiro2.png", 230, inverter=True),
+            Decoracao(5400, 560, "desfiladeiro1.png", 220),
+            Decoracao(6200, 560, "desfiladeiro2.png", 230, inverter=True),
+            Decoracao(2320, 560, "bloco_tijolo1.png", 70),
+            Decoracao(4850, 560, "bloco_tijolo2.png", 70, inverter=True),
+        ])
 
     def gerar_estilhacos(self, x: float, y: float):
         """Gera lascas e estilhaços de madeira quando uma caixa é destruída."""
