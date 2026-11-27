@@ -580,12 +580,12 @@ class InimigoAtirador(Inimigo):
                 estado = "inimigo2/atirando_fogo_cano_direita.png"
             elif abs(self.vx) > 10:
                 estado = "inimigo2/correndo.png"
-            elif not self.olhando_direita:
-                estado = "inimigo2/mirando_esquerda.png"
+            elif self.tempo_dano > 0:
+                estado = "inimigo2/ajoelhado.png"
             else:
                 estado = "inimigo2/mirando_direita.png"
-            olhando_direita = estado != "inimigo2/mirando_esquerda.png"
-            if _desenhar_sprite_inimigo(tela, visivel, estado, olhando_direita):
+
+            if _desenhar_sprite_inimigo(tela, visivel, estado, self.olhando_direita):
                 if self.vida < self.vida_max:
                     barra_bg = pg.Rect(visivel.centerx - 18, visivel.y - 8, 36, 5)
                     larg_hp = int((self.vida / self.vida_max) * 36)

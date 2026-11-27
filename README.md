@@ -53,6 +53,7 @@ chuva_de_balas/
 │   ├── inimigo.py              # IA dos inimigos comuns
 │   ├── jogador.py              # Física, bloqueio, cura e combate do protagonista
 │   ├── projetil.py             # Projéteis do jogador, inimigos e chefe
+│   ├── audio.py                # Música retrô e efeitos sonoros sintetizados
 │   ├── menu.py                 # Menu principal e ranking
 │   ├── score.py                # Pontuação e recordes
 │   └── jogo.py                 # Loop principal, estados, cenário e HUD
@@ -84,7 +85,8 @@ Qualquer parâmetro do jogo pode ser alterado diretamente em `code/constantes.py
    * **Cangaceiro Atirador:** Mantém distância de combate, não dispara através de obstáculos, salta para buscar linha de tiro e tenta esquivar de projéteis do jogador.
 5. **HUD Retrô Arcade:** Barras de vida, balas douradas, contador verde de remédios, indicador de defesa ativa e barra de progresso até a arena em tempo real.
 6. **Fonte Pixel Arcade:** Integrada a fonte `PressStart2P.ttf` oficial.
-7. **Chefe Lampião — primeira versão funcional:** Ativado ao entrar na arena, com duas fases de combate, tiros em leque, esquiva na fase final, barra de vida e vitória somente após ser derrotado.
+7. **Áudio retrô:** Trilha original em loop e efeitos sintetizados para pulo, combate, dano, cura, coleta, caixas e finais, sem depender de arquivos externos.
+8. **Chefe Lampião — primeira versão funcional:** Ativado ao entrar na arena, com duas fases de combate, tiros em leque, esquiva na fase final, barra de vida e vitória somente após ser derrotado.
 
 ---
 

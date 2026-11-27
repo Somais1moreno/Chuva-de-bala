@@ -68,7 +68,7 @@ COR_TEXTO_DESTAQUE = (255, 205, 70) # Dourado de títulos e destaques
 
 
 # ==============================================================================
-# 4. FÍSICA GERAL (Estilo Hollow Knight)
+# 4. FÍSICA GERAL
 # ==============================================================================
 GRAVIDADE = 1950.0
 VELOCIDADE_TERMINAL = 1200.0        # Velocidade máxima de queda
@@ -94,7 +94,7 @@ TEMPO_INVENCIVEL_JOGADOR = 0.8      # Tempo piscando invulnerável após receber
 DANO_QUEDA_ABISMO = 20              # Dano sofrido ao cair no buraco
 
 # Sistema de Remédios (Cura do Jogador - Q)
-REMEDIOS_INICIAIS = 3               # Quantidade inicial por rodada (não há no mapa)
+REMEDIOS_INICIAIS = 5               # Quantidade inicial por rodada (não há no mapa)
 CURA_REMEDIO = 35                   # Quantidade de HP restaurada por frasco
 
 # Sistema de Bloqueio (Defesa - W)
@@ -103,8 +103,8 @@ FATOR_REDUCAO_BLOQUEIO = 0.50       # 50% de redução no dano recebido enquanto
 # Combate Melee: Peixeira (Faca)
 DANO_PEIXEIRA = 35
 COOLDOWN_PEIXEIRA = 0.32            # Tempo de espera entre cada golpe (segundos)
-ALCANCE_PEIXEIRA_X = 64             # Alcance horizontal do golpe
-ALCANCE_PEIXEIRA_Y = 50             # Altura do corte
+ALCANCE_PEIXEIRA_X = 75             # Alcance horizontal do golpe
+ALCANCE_PEIXEIRA_Y = 65             # Altura do corte
 
 # Combate à Distância: Pistola
 MUNICÃO_INICIAL = 6
@@ -132,7 +132,7 @@ INIMIGO_MELEE_PREVISAO_JOGADOR = 0.18
 # Inimigo 2: Cangaceiro Atirador (Pistola / Ranged)
 INIMIGO_RANGED_VIDA = 100
 INIMIGO_RANGED_VELOCIDADE = 115.0         # Patrulha mais ágil vasculhando a plataforma
-INIMIGO_RANGED_DANO_TIRO = 30
+INIMIGO_RANGED_DANO_TIRO = 25
 INIMIGO_RANGED_COOLDOWN_TIRO = 1.9
 INIMIGO_RANGED_DISTANCIA_TIRO = 520       # Campo de visão expandido para tiros diagonais
 INIMIGO_RANGED_DISTANCIA_MINIMA = 190
@@ -171,6 +171,7 @@ BOSS_LAMPIAO_PONTOS_DERROTA = 2000
 # ==============================================================================
 VIDA_CAIXA = 3                      # Quantos golpes/tiros quebram a caixa
 TAMANHO_CAIXA = 68                  # Largura e altura da caixa em pixels
+TAMANHO_TILE_CHAO = 56              # Tamanho reduzido dos blocos modulares de chão (revezamento)
 MUNICAO_POR_COLETAVEL = 4           # Quantas balas o jogador ganha ao pegar um pickup
 LARGURA_NIVEL_PADRAO = 7200         # Comprimento total da fase (dobrado para mais desafios)
 ALTURA_NIVEL_PADRAO = 720

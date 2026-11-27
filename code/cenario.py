@@ -10,6 +10,7 @@ from .constantes import (
     LARGURA_NIVEL_PADRAO,
     MUNICAO_POR_COLETAVEL,
     TAMANHO_CAIXA,
+    TAMANHO_TILE_CHAO,
     VELOCIDADE_TERMINAL,
     VIDA_CAIXA,
     X_ARENA_BOSS,
@@ -38,7 +39,9 @@ def _carregar_imagem(nome_arquivo: str) -> pg.Surface | None:
 
 
 class Plataforma:
-    _textura_chao = None
+    _texturas_carregadas = False
+    _texturas_chao_quadrado: list[pg.Surface] = []
+    _texturas_subsolo_quadrado: list[pg.Surface] = []
     _textura_flutuante = None
 
     def __init__(self, x: int, y: int, largura: int, altura: int, tipo: str = "chao"):
@@ -46,75 +49,102 @@ class Plataforma:
         self.tipo = tipo  # 'chao', 'flutuante', 'parede'
         self._textura_renderizada = None
 
+    @classmethod
+    def _inicializar_texturas(cls):
+        if cls._texturas_carregadas:
+            return
+        cls._texturas_carregadas = True
+
+        cls._textura_flutuante = _carregar_imagem("pedra_retangulo_flutuante.png")
+
+        tam = TAMANHO_TILE_CHAO
+        for i in (1, 2, 3):
+            img_chao = _carregar_imagem(f"chao_quadrado{i}.png")
+            if img_chao:
+                cls._texturas_chao_quadrado.append(
+                    pg.transform.scale(img_chao, (tam, tam))
+                )
+
+            img_pedra = _carregar_imagem(f"chao_pedra_quadrado{i}.png")
+            if img_pedra:
+                cls._texturas_subsolo_quadrado.append(
+                    pg.transform.scale(img_pedra, (tam, tam))
+                )
+
+        if not cls._texturas_subsolo_quadrado and cls._texturas_chao_quadrado:
+            cls._texturas_subsolo_quadrado = list(cls._texturas_chao_quadrado)
+
     def desenhar(self, tela: pg.Surface, camera) -> None:
         visivel = camera.aplicar(self.rect)
         if not tela.get_rect().colliderect(visivel):
             return
 
-        if self.tipo == "flutuante":
-            if Plataforma._textura_flutuante is None:
-                Plataforma._textura_flutuante = _carregar_imagem(
-                    "pedra_retangulo_flutuante.png"
-                )
-            textura = Plataforma._textura_flutuante
-        elif self.tipo == "chao":
-            if Plataforma._textura_chao is None:
-                Plataforma._textura_chao = _carregar_imagem(
-                    "chao_pedra_retangulo.png"
-                )
-            textura = Plataforma._textura_chao
-        else:
-            textura = None
+        Plataforma._inicializar_texturas()
 
-        if textura:
-            if self._textura_renderizada is None:
-                if self.tipo == "flutuante":
+        if self.tipo == "flutuante":
+            textura = Plataforma._textura_flutuante
+            if textura:
+                if self._textura_renderizada is None:
                     self._textura_renderizada = pg.transform.scale(
                         textura,
                         self.rect.size,
                     )
-                else:
-                    largura_tile = round(
-                        textura.get_width() * self.rect.height / textura.get_height()
-                    )
-                    self._textura_renderizada = pg.transform.scale(
-                        textura,
-                        (largura_tile, self.rect.height),
-                    )
-            if self.tipo == "flutuante":
                 tela.blit(self._textura_renderizada, visivel)
-            else:
-                largura_tile = self._textura_renderizada.get_width()
-                for x in range(visivel.left, visivel.right, largura_tile):
-                    area = pg.Rect(
-                        x,
-                        visivel.top,
-                        min(largura_tile, visivel.right - x),
-                        visivel.height,
+                return
+
+        elif self.tipo == "chao" and Plataforma._texturas_chao_quadrado:
+            tam = TAMANHO_TILE_CHAO
+            texturas_topo = Plataforma._texturas_chao_quadrado
+            texturas_sub = Plataforma._texturas_subsolo_quadrado
+
+            # Base sólida rochosa para evitar qualquer fresta
+            pg.draw.rect(tela, COR_CHAO_ROCHA, visivel)
+
+            col_inicio = self.rect.left // tam
+            col_fim = (self.rect.right + tam - 1) // tam
+            num_linhas = max(1, (self.rect.height + tam - 1) // tam)
+
+            for col in range(col_inicio, col_fim):
+                x_mundo = col * tam
+                x_tela = visivel.left + (x_mundo - self.rect.left)
+                largura_bloco = min(tam, visivel.right - x_tela)
+                if largura_bloco <= 0 or x_tela + largura_bloco < 0 or x_tela > tela.get_width():
+                    continue
+
+                indice_topo = col % len(texturas_topo)
+                t_top = texturas_topo[indice_topo]
+
+                for linha in range(num_linhas):
+                    y_mundo = self.rect.top + linha * tam
+                    y_tela = visivel.top + (y_mundo - self.rect.top)
+                    altura_bloco = min(tam, visivel.bottom - y_tela)
+                    if altura_bloco <= 0:
+                        continue
+
+                    area_recorte = pg.Rect(0, 0, largura_bloco, altura_bloco)
+                    tile = (
+                        t_top
+                        if linha == 0
+                        else texturas_sub[(indice_topo + linha) % len(texturas_sub)]
                     )
-                    tela.blit(
-                        self._textura_renderizada,
-                        area,
-                        area=pg.Rect(0, 0, area.width, area.height),
-                    )
+                    tela.blit(tile, (x_tela, y_tela), area=area_recorte)
+
             return
 
-        # Fundo rochoso
+        # Fundo rochoso (fallback procedural se não houver texturas ou se for parede)
         pg.draw.rect(tela, COR_CHAO_ROCHA, visivel)
 
-        # Topo de terra batida seca
-        espessura_topo = min(12, self.rect.height)
-        topo_rect = pg.Rect(visivel.x, visivel.y, visivel.width, espessura_topo)
-        pg.draw.rect(tela, COR_CHAO_SUPERIOR, topo_rect)
-
-        # Linha rústica de divisão
-        pg.draw.line(
-            tela,
-            COR_CHAO_DETALHE,
-            (visivel.left, visivel.top + espessura_topo),
-            (visivel.right, visivel.top + espessura_topo),
-            2,
-        )
+        if self.tipo == "chao":
+            espessura_topo = min(12, self.rect.height)
+            topo_rect = pg.Rect(visivel.x, visivel.y, visivel.width, espessura_topo)
+            pg.draw.rect(tela, COR_CHAO_SUPERIOR, topo_rect)
+            pg.draw.line(
+                tela,
+                COR_CHAO_DETALHE,
+                (visivel.left, visivel.top + espessura_topo),
+                (visivel.right, visivel.top + espessura_topo),
+                2,
+            )
 
 
 class ParticulaMadeira:
@@ -143,7 +173,6 @@ class Caixa:
     _img_intacta = None
     _img_danificada = None
     _img_destruida = None
-    TEMPO_EFEITO_DESTRUICAO = 0.30
 
     def __init__(self, x: int, y: int, tamanho: int = TAMANHO_CAIXA):
         self.rect = pg.Rect(x, y, tamanho, tamanho)
@@ -152,7 +181,6 @@ class Caixa:
         self.tamanho = tamanho
         self.vida = VIDA_CAIXA
         self.destruida = False
-        self.tempo_efeito_destruicao = 0.0
         self._carregar_imagens()
 
     @classmethod
@@ -170,7 +198,6 @@ class Caixa:
         self.vida -= dano
         if self.vida <= 0:
             self.destruida = True
-            self.tempo_efeito_destruicao = self.TEMPO_EFEITO_DESTRUICAO
             return True
         return False
 
@@ -181,10 +208,6 @@ class Caixa:
         caixas: list["Caixa"],
     ) -> None:
         if self.destruida:
-            self.tempo_efeito_destruicao = max(
-                0.0,
-                self.tempo_efeito_destruicao - dt,
-            )
             return
 
         y_anterior = self.y
@@ -227,7 +250,7 @@ class Caixa:
             return
 
         img = None
-        if self.destruida and self.tempo_efeito_destruicao > 0:
+        if self.destruida:
             img = self._img_destruida
         elif self.vida >= 3 and self._img_intacta:
             img = self._img_intacta
@@ -337,6 +360,7 @@ class Nivel:
         self.chefe_ativado = False
         self.particulas: list[ParticulaMadeira] = []
         self.decoracoes: list[Decoracao] = []
+        self.decoracoes_chao: list[Decoracao] = []
         self.ponto_inicio_jogador = (120, 450)
         self.limite_queda_morte = 800
 
@@ -353,106 +377,102 @@ class Nivel:
         self.plataformas.append(Plataforma(-50, 0, 50, 720, tipo="parede"))
 
         # ======================================================================
-        # SEÇÃO 1: Entrada do Sertão (0 a 950px)
+        # SEÇÃO 1: Entrada do Sertão (0 a 1008px)
         # ======================================================================
-        self.plataformas.append(Plataforma(0, 560, 950, 160))
-        # Caixas iniciais de treino
-        self.caixas.append(Caixa(520, 492))
-        self.caixas.append(Caixa(590, 492))
-        self.caixas.append(Caixa(590, 424))
+        self.plataformas.append(Plataforma(0, 560, 1008, 160))
+        # Caixas iniciais para treino de pulo e quebra com peixeira
+        self.caixas.append(Caixa(560, 492))
+        self.caixas.append(Caixa(628, 492))
+        self.caixas.append(Caixa(628, 424))
 
         # ======================================================================
-        # SEÇÃO 2: Primeiro Buraco & Primeira Emboscada Melee (950 a 1900px)
+        # SEÇÃO 2: Primeiro Abismo & Emboscada Melee (1008 a 2016px)
         # ======================================================================
-        # Fosso com plataforma flutuante de salto
-        self.plataformas.append(Plataforma(1030, 450, 130, 32, tipo="flutuante"))
+        # Fosso e plataforma de salto equilibrada
+        self.plataformas.append(Plataforma(1100, 450, 120, 32, tipo="flutuante"))
 
-        # Piso de terra da emboscada
-        self.plataformas.append(Plataforma(1240, 560, 700, 160))
-        # 1 Inimigo Melee (Cangaceiro de Peixeira) patrulhando
-        self.inimigos.append(InimigoMelee(1600, 470))
-        # Barricada de caixas e munição para o herói
-        self.caixas.append(Caixa(1400, 492))
-        self.coletaveis.append(ColetavelMunicao(1420, 450, quantidade=4))
-        self.caixas.append(Caixa(1780, 492))
-
-        # ======================================================================
-        # SEÇÃO 3: Ruínas Elevadas & O Primeiro Atirador (1900 a 3000px)
-        # ======================================================================
-        # Buraco e degraus de pedra
-        self.plataformas.append(Plataforma(2000, 460, 120, 30, tipo="flutuante"))
-        self.plataformas.append(Plataforma(2180, 560, 800, 160))
-
-        # Plataforma alta de vigilância
-        self.plataformas.append(Plataforma(2420, 420, 200, 32, tipo="flutuante"))
-        # 1 Inimigo Atirador no topo mirando para frente
-        self.inimigos.append(InimigoAtirador(2480, 330))
-
-        # Caixas embaixo para se esconder com S dos tiros
-        self.caixas.append(Caixa(2360, 492))
-        self.caixas.append(Caixa(2720, 492))
-        self.coletaveis.append(ColetavelMunicao(2740, 450, quantidade=4))
+        # Chão da emboscada
+        self.plataformas.append(Plataforma(1288, 560, 728, 160))
+        # 1 Inimigo Melee patrulhando
+        self.inimigos.append(InimigoMelee(1650, 470))
+        # Barricadas de caixas e munição para o herói
+        self.caixas.append(Caixa(1450, 492))
+        self.coletaveis.append(ColetavelMunicao(1470, 450, quantidade=4))
+        self.caixas.append(Caixa(1820, 492))
 
         # ======================================================================
-        # SEÇÃO 4: O Vale dos Abismos & Combate Duplo (3000 a 4200px)
+        # SEÇÃO 3: Ruínas Elevadas & Posto Avançado do Atirador (2016 a 3080px)
         # ======================================================================
-        # Buraco duplo técnico com plataformas estreitas
-        self.plataformas.append(Plataforma(3060, 450, 110, 28, tipo="flutuante"))
-        self.plataformas.append(Plataforma(3240, 410, 110, 28, tipo="flutuante"))
+        # Plataforma sobre o abismo
+        self.plataformas.append(Plataforma(2080, 460, 112, 30, tipo="flutuante"))
+        self.plataformas.append(Plataforma(2240, 560, 840, 160))
+
+        # Plataforma alta de vigilância do atirador
+        self.plataformas.append(Plataforma(2464, 410, 224, 32, tipo="flutuante"))
+        self.inimigos.append(InimigoAtirador(2520, 320))
+
+        # Caixas embaixo para cobertura com agachado (S)
+        self.caixas.append(Caixa(2400, 492))
+        self.caixas.append(Caixa(2780, 492))
+        self.coletaveis.append(ColetavelMunicao(2800, 450, quantidade=4))
+
+        # ======================================================================
+        # SEÇÃO 4: O Vale dos Abismos & Combate Duplo (3080 a 4312px)
+        # ======================================================================
+        # Travessia técnica de plataformas em desnível
+        self.plataformas.append(Plataforma(3140, 460, 112, 28, tipo="flutuante"))
+        self.plataformas.append(Plataforma(3310, 420, 112, 28, tipo="flutuante"))
 
         # Piso do vale
-        self.plataformas.append(Plataforma(3420, 560, 800, 160))
-        # 1 Melee agressivo na frente e 1 Atirador dando cobertura ao fundo
-        self.inimigos.append(InimigoMelee(3600, 470))
-        self.inimigos.append(InimigoAtirador(4050, 470))
+        self.plataformas.append(Plataforma(3472, 560, 840, 160))
+        # Melee na vanguarda e Atirador na retaguarda
+        self.inimigos.append(InimigoMelee(3660, 470))
+        self.inimigos.append(InimigoAtirador(4100, 470))
 
-        # Barricadas de caixas no meio do combate
-        self.caixas.append(Caixa(3780, 492))
-        self.caixas.append(Caixa(3780, 424))
-        self.coletaveis.append(ColetavelMunicao(3880, 510, quantidade=5))
-
-        # ======================================================================
-        # SEÇÃO 5: A Fortificação dos Cangaceiros (4200 a 5400px - ~66% da fase)
-        # ======================================================================
-        self.plataformas.append(Plataforma(4300, 440, 120, 30, tipo="flutuante"))
-        self.plataformas.append(Plataforma(4500, 560, 900, 160))
-
-        # Degrau intermediário e plataforma superior da fortaleza (ajustada para salto confortável)
-        self.plataformas.append(Plataforma(4600, 470, 90, 28, tipo="flutuante"))
-        self.plataformas.append(Plataforma(4730, 410, 220, 32, tipo="flutuante"))
-        # 1 Atirador em cima da muralha
-        self.inimigos.append(InimigoAtirador(4800, 320))
-        # 1 Melee embaixo guardando o portão
-        self.inimigos.append(InimigoMelee(4680, 470))
-
-        # Parede de caixas empilhadas
-        self.caixas.append(Caixa(5100, 492))
-        self.caixas.append(Caixa(5170, 492))
-        self.caixas.append(Caixa(5170, 424))
-        self.coletaveis.append(ColetavelMunicao(5250, 510, quantidade=6))
+        # Barricada no vale
+        self.caixas.append(Caixa(3840, 492))
+        self.caixas.append(Caixa(3840, 424))
+        self.coletaveis.append(ColetavelMunicao(3940, 510, quantidade=5))
 
         # ======================================================================
-        # SEÇÃO 6: O Desfiladeiro da Caatinga Pré-Boss (5400 a 6200px)
+        # SEÇÃO 5: A Fortificação dos Cangaceiros (4312 a 5488px)
         # ======================================================================
-        # Desfiladeiro perigoso com saltos sobre abismos
-        self.plataformas.append(Plataforma(5470, 460, 100, 28, tipo="flutuante"))
-        self.plataformas.append(Plataforma(5640, 420, 110, 28, tipo="flutuante"))
-        self.plataformas.append(Plataforma(5820, 470, 120, 28, tipo="flutuante"))
+        self.plataformas.append(Plataforma(4380, 450, 112, 30, tipo="flutuante"))
+        self.plataformas.append(Plataforma(4536, 560, 952, 160))
 
-        # Última patrulha antes da arena
-        self.plataformas.append(Plataforma(6000, 560, 200, 160))
-        self.inimigos.append(InimigoMelee(6050, 470))
+        # Degrau e muralha elevada da fortaleza
+        self.plataformas.append(Plataforma(4650, 470, 96, 28, tipo="flutuante"))
+        self.plataformas.append(Plataforma(4800, 400, 224, 32, tipo="flutuante"))
+        self.inimigos.append(InimigoAtirador(4880, 310))
+        self.inimigos.append(InimigoMelee(4720, 470))
+
+        # Parede de suprimentos de caixas antes da reta final
+        self.caixas.append(Caixa(5160, 492))
+        self.caixas.append(Caixa(5230, 492))
+        self.caixas.append(Caixa(5230, 424))
+        self.coletaveis.append(ColetavelMunicao(5320, 510, quantidade=6))
 
         # ======================================================================
-        # SEÇÃO 7: A Grande Arena do Boss Lampião (6200 a 7200px)
+        # SEÇÃO 6: O Desfiladeiro da Caatinga Pré-Boss (5488 a 6216px)
         # ======================================================================
-        # Fosso de entrada da arena
-        self.plataformas.append(Plataforma(6250, 560, 950, 160))
+        # Garganta com 3 plataformas de pedra suspensas
+        self.plataformas.append(Plataforma(5550, 460, 112, 28, tipo="flutuante"))
+        self.plataformas.append(Plataforma(5720, 420, 112, 28, tipo="flutuante"))
+        self.plataformas.append(Plataforma(5890, 460, 112, 28, tipo="flutuante"))
 
-        # Barreiras e caixas de cobertura na arena para se proteger de Lampião
-        self.caixas.append(Caixa(6450, 492))
-        self.caixas.append(Caixa(6750, 492))
-        self.caixas.append(Caixa(7050, 492))
+        # Posto de guarda pré-boss
+        self.plataformas.append(Plataforma(6048, 560, 168, 160))
+        self.inimigos.append(InimigoMelee(6100, 470))
+
+        # ======================================================================
+        # SEÇÃO 7: A Grande Arena do Boss Lampião (6272 a 7200px)
+        # ======================================================================
+        self.plataformas.append(Plataforma(6272, 560, 928, 160))
+
+        # Coberturas de caixas para proteção contra o leque de tiros de Lampião
+        self.caixas.append(Caixa(6460, 492))
+        self.caixas.append(Caixa(6740, 492))
+        self.caixas.append(Caixa(7020, 492))
 
         # Paredão direito final da fase
         self.plataformas.append(
@@ -461,22 +481,25 @@ class Nivel:
 
         self.decoracoes.extend([
             Decoracao(260, 560, "arvore_seca.png", 145),
-            Decoracao(830, 560, "mandacaru.png", 110),
-            Decoracao(1320, 560, "cacto_rasteiro_moita.png", 78),
-            Decoracao(1880, 560, "cerca_pela_metade.png", 90),
-            Decoracao(2860, 560, "arvore_seca.png", 130, inverter=True),
-            Decoracao(4150, 560, "cerca_pela_metade.png", 90, inverter=True),
-            Decoracao(5300, 560, "cacto_rasteiro_moita.png", 78),
-            Decoracao(6260, 560, "mandacaru.png", 100),
-            Decoracao(7160, 560, "arvore_seca.png", 140, inverter=True),
-            Decoracao(950, 560, "desfiladeiro1.png", 230),
-            Decoracao(1940, 560, "desfiladeiro2.png", 230, inverter=True),
-            Decoracao(2980, 560, "desfiladeiro1.png", 210),
-            Decoracao(4220, 560, "desfiladeiro2.png", 230, inverter=True),
-            Decoracao(5400, 560, "desfiladeiro1.png", 220),
-            Decoracao(6200, 560, "desfiladeiro2.png", 230, inverter=True),
-            Decoracao(2320, 560, "bloco_tijolo1.png", 70),
-            Decoracao(4850, 560, "bloco_tijolo2.png", 70, inverter=True),
+            Decoracao(840, 560, "mandacaru.png", 110),
+            Decoracao(1340, 560, "cacto_rasteiro_moita.png", 78),
+            Decoracao(1920, 560, "cerca_pela_metade.png", 90),
+            Decoracao(2380, 560, "bloco_tijolo1.png", 70),
+            Decoracao(2950, 560, "arvore_seca.png", 130, inverter=True),
+            Decoracao(4220, 560, "cerca_pela_metade.png", 90, inverter=True),
+            Decoracao(4900, 560, "bloco_tijolo2.png", 70, inverter=True),
+            Decoracao(5380, 560, "cacto_rasteiro_moita.png", 78),
+            Decoracao(6300, 560, "mandacaru.png", 100),
+            Decoracao(7140, 560, "arvore_seca.png", 140, inverter=True),
+        ])
+        # Os paredões começam na superfície do chão e ficam à frente das plataformas.
+        self.decoracoes_chao.extend([
+            Decoracao(1008, 790, "desfiladeiro1.png", 230),
+            Decoracao(2016, 790, "desfiladeiro2.png", 230, inverter=True),
+            Decoracao(3080, 770, "desfiladeiro1.png", 210),
+            Decoracao(4312, 790, "desfiladeiro2.png", 230, inverter=True),
+            Decoracao(5488, 780, "desfiladeiro1.png", 220),
+            Decoracao(6216, 790, "desfiladeiro2.png", 230, inverter=True),
         ])
 
     def gerar_estilhacos(self, x: float, y: float):

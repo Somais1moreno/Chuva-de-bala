@@ -71,11 +71,22 @@ class Jogador:
 
         # Dicionário de sprites (carregados quando disponíveis)
         self.sprites = {}
+        self.sprites_offset = {}
         self._carregar_sprites()
 
     def _carregar_sprites(self):
-        """Carrega os novos sprites caso já tenham sido gerados e salvos em Assets."""
+        """Carrega os sprites do herói da pasta heroi em Assets."""
         arquivos = {
+            "idle": "heroi/parado_direita.png",
+            "correndo": "heroi/correndo_direita.png",
+            "pulando": "heroi/saltando_direita.png",
+            "agachado": "heroi/agachado_direita.png",
+            "faca": "heroi/facada_direita.png",
+            "tiro": "heroi/atirando_direita.png",
+        }
+
+        # Fallbacks caso estejam salvos diretamente na raiz de Assets
+        fallback_arquivos = {
             "idle": "heroi_idle.png",
             "correndo": "heroi_correndo.png",
             "pulando": "heroi_pulando.png",
@@ -84,19 +95,44 @@ class Jogador:
             "tiro": "heroi_atirando.png",
         }
 
-        for estado, nome_arquivo in arquivos.items():
-            caminho = obter_caminho_asset(nome_arquivo)
+        # Offsets dos pés no eixo X original para ancoragem precisa
+        offsets_pes_orig = {
+            "idle": 67.6,
+            "correndo": 82.5,
+            "pulando": 69.3,
+            "agachado": 54.9,
+            "faca": 70.4,
+            "tiro": 68.9,
+        }
+
+        for estado, rel_caminho in arquivos.items():
+            caminho = obter_caminho_asset(rel_caminho)
+            if not os.path.exists(caminho):
+                caminho = obter_caminho_asset(fallback_arquivos[estado])
             if os.path.exists(caminho):
                 try:
                     img = pg.image.load(caminho).convert_alpha()
-                    alvo_alt = self.altura_em_pe if estado != "agachado" else self.altura_agachado
+                    alvo_alt = (
+                        self.altura_em_pe
+                        if estado != "agachado"
+                        else self.altura_agachado
+                    )
                     escala = alvo_alt / img.get_height()
-                    alvo_larg = max(round(img.get_width() * escala), 42)
-                    redim = pg.transform.smoothscale(img, (alvo_larg, alvo_alt))
+                    alvo_larg = max(round(img.get_width() * escala), 36)
+                    redim = pg.transform.scale(img, (alvo_larg, alvo_alt))
+
+                    feet_orig = offsets_pes_orig.get(estado, img.get_width() / 2)
+                    feet_scaled = feet_orig * escala
+
                     self.sprites[f"{estado}_dir"] = redim
-                    self.sprites[f"{estado}_esq"] = pg.transform.flip(redim, True, False)
+                    self.sprites_offset[f"{estado}_dir"] = feet_scaled
+
+                    self.sprites[f"{estado}_esq"] = pg.transform.flip(
+                        redim, True, False
+                    )
+                    self.sprites_offset[f"{estado}_esq"] = alvo_larg - feet_scaled
                 except Exception as erro:
-                    print(f"[Aviso] Falha ao carregar {nome_arquivo}: {erro}")
+                    print(f"[Aviso] Falha ao carregar sprite {rel_caminho}: {erro}")
 
     def tentar_pular(self):
         """Registra intenção de pulo (jump buffering)."""
@@ -337,8 +373,10 @@ class Jogador:
         sprite_img = self.sprites.get(nome_sprite)
 
         if sprite_img:
-            desenho_rect = sprite_img.get_rect(midbottom=visivel.midbottom)
-            tela.blit(sprite_img, desenho_rect)
+            offset_x = self.sprites_offset.get(nome_sprite, sprite_img.get_width() / 2)
+            pos_x = round(visivel.centerx - offset_x)
+            pos_y = round(visivel.bottom - sprite_img.get_height())
+            tela.blit(sprite_img, (pos_x, pos_y))
         else:
             self._desenhar_heroi_procedural(tela, visivel)
 

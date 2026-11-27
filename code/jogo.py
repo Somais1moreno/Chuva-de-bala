@@ -3,6 +3,7 @@ import sys
 import pygame as pg
 from .camera import Camera
 from .cenario import Nivel
+from .audio import GerenciadorAudio
 from .constantes import (
     ALTURA_TELA,
     BONUS_PERFECT_FLAWLESS,
@@ -49,13 +50,14 @@ class Jogo:
         pg.display.set_caption(TITULO_JOGO)
         self.relogio = pg.time.Clock()
         self.rodando = True
+        self.audio = GerenciadorAudio()
 
         self.estado = EstadoJogo.MENU
         self.menu = Menu()
 
         self._inicializar_fontes()
         self._inicializar_assets_hud()
-        self._gerar_superficie_ceu()
+        self._inicializar_fundo()
         self.reiniciar_jogo()
 
         # Estado da tela de nome (input pós-vitória)
@@ -110,8 +112,31 @@ class Jogo:
             except (OSError, ValueError, pg.error) as erro:
                 print(f"[Aviso] Falha ao carregar ícone de munição do HUD: {erro}")
 
+    def _inicializar_fundo(self):
+        """Carrega e escala a imagem de fundo PNG ou gera o gradiente procedural."""
+        caminho_fundo = obter_caminho_asset("fundo_mapa.png")
+        self.fundo_mapa = None
+        self.largura_fundo = LARGURA_TELA
+
+        if os.path.exists(caminho_fundo):
+            try:
+                img = pg.image.load(caminho_fundo).convert()
+                # Escala proporcionalmente para cobrir a altura total da tela (720p)
+                self.largura_fundo = max(
+                    LARGURA_TELA,
+                    round(img.get_width() * ALTURA_TELA / img.get_height()),
+                )
+                self.fundo_mapa = pg.transform.scale(
+                    img, (self.largura_fundo, ALTURA_TELA)
+                )
+                return
+            except Exception as erro:
+                print(f"[Aviso] Falha ao carregar fundo_mapa.png: {erro}")
+
+        self._gerar_superficie_ceu()
+
     def _gerar_superficie_ceu(self):
-        """Cria e armazena em cache o gradiente do céu de entardecer."""
+        """Cria e armazena em cache o gradiente do céu de entardecer como fallback."""
         self.surf_ceu = pg.Surface((LARGURA_TELA, ALTURA_TELA))
         for y in range(0, ALTURA_TELA, 2):
             fator = y / ALTURA_TELA
@@ -168,11 +193,17 @@ class Jogo:
                     if evento.key == pg.K_SPACE:
                         self.jogador.tentar_pular()
                     elif evento.key == pg.K_j:
-                        self.jogador.atacar_peixeira(self.nivel.caixas, self.nivel.inimigos)
+                        if self.jogador.atacar_peixeira(
+                            self.nivel.caixas,
+                            self.nivel.inimigos,
+                        ):
+                            self.audio.tocar("facada")
                     elif evento.key == pg.K_k:
-                        self.jogador.atirar(self.projeteis)
+                        if self.jogador.atirar(self.projeteis):
+                            self.audio.tocar("tiro")
                     elif evento.key == pg.K_q:
-                        self.jogador.tomar_remedio()
+                        if self.jogador.tomar_remedio():
+                            self.audio.tocar("cura")
                     elif evento.key == pg.K_r:
                         self.reiniciar_jogo()
                     elif evento.key == pg.K_ESCAPE:
@@ -236,6 +267,7 @@ class Jogo:
 
             # Compara no fim do frame para incluir dano de inimigos e projéteis.
             vida_antes = self.jogador.vida
+            velocidade_y_antes = self.jogador.vy
 
             # Atualizar Jogador (com verificação estrita de teclas)
             self.jogador.atualizar(
@@ -246,6 +278,8 @@ class Jogo:
                 self.nivel.coletaveis,
                 self.nivel.limite_queda_morte,
             )
+            if velocidade_y_antes >= 0 and self.jogador.vy < 0:
+                self.audio.tocar("salto")
             if self.jogador.rect.centerx >= X_ARENA_BOSS:
                 self.nivel.ativar_chefe()
 
@@ -254,13 +288,21 @@ class Jogo:
                 ja_coletado_antes = item.coletado
                 item.atualizar(dt)
                 # Detecta coleta nova neste frame
+                if item.coletado and not ja_coletado_antes:
+                    self.audio.tocar("municao")
                 if item.coletado and id(item) not in self._coletaveis_ja_coletados:
                     self._coletaveis_ja_coletados.add(id(item))
                     self.score_mgr.registrar_municao_coletada()
 
             # Atualizar Inimigos e detectar derrotas
             for inimigo in self.nivel.inimigos:
+                projeteis_antes = len(self.projeteis)
                 inimigo.atualizar(dt, self.jogador, obstaculos, self.projeteis)
+                if any(
+                    not projetil.do_jogador
+                    for projetil in self.projeteis[projeteis_antes:]
+                ):
+                    self.audio.tocar("tiro_inimigo")
 
             # Atualizar Projéteis
             for p in self.projeteis:
@@ -275,6 +317,7 @@ class Jogo:
 
             if self.jogador.vida < vida_antes:
                 self.score_mgr.registrar_dano_sofrido()
+                self.audio.tocar("dano")
 
             # Detecta derrotas depois dos projéteis para contabilizar o golpe final no mesmo frame.
             for inimigo in self.nivel.inimigos:
@@ -284,6 +327,7 @@ class Jogo:
                         self.score_mgr.registrar_chefe_derrotado()
                     else:
                         self.score_mgr.registrar_inimigo_derrotado()
+                        self.audio.tocar("inimigo_derrotado")
 
             # --- Score: caixas destruídas pelos projéteis ou pela faca ---
             for caixa in self.nivel.caixas:
@@ -292,6 +336,7 @@ class Jogo:
                     self._inimigos_ja_derrotados.add(id(caixa))
                     self.score_mgr.registrar_caixa_quebrada()
                     self.nivel.gerar_estilhacos(caixa.rect.centerx, caixa.rect.centery)
+                    self.audio.tocar("caixa")
 
             # Atualizar partículas de madeira (estilhaços)
             self.nivel.atualizar_particulas(dt)
@@ -302,6 +347,7 @@ class Jogo:
             # --- Checar Condição de Derrota ---
             if self.jogador.vida <= 0:
                 self.estado = EstadoJogo.DERROTA
+                self.audio.tocar("derrota")
 
             # A vitória só acontece depois que Lampião é derrotado.
             elif self.nivel.chefe_ativado and not self.nivel.chefe.vivo:
@@ -309,6 +355,7 @@ class Jogo:
 
     def _iniciar_vitoria(self):
         """Calcula pontuação final e decide se vai para input de nome ou tela de vitória."""
+        self.audio.tocar("vitoria")
         score_final, flawless = self.score_mgr.calcular_vitoria()
         self._score_final = score_final
         self._flawless_final = flawless
@@ -353,51 +400,63 @@ class Jogo:
         pg.display.flip()
 
     def _desenhar_mundo(self):
-        # 1. Céu base
-        self.tela.blit(self.surf_ceu, (0, 0))
+        # 1. Fundo do Mundo (usa fundo_mapa.png com parallax ou fallback procedural)
+        if self.fundo_mapa:
+            fator_parallax = 0.22
+            offset_fundo = (self.camera.offset_x * fator_parallax) % self.largura_fundo
+            x_pos = -offset_fundo
+            while x_pos < LARGURA_TELA:
+                self.tela.blit(self.fundo_mapa, (round(x_pos), 0))
+                x_pos += self.largura_fundo
+        else:
+            # Fallback: Céu base
+            self.tela.blit(self.surf_ceu, (0, 0))
 
-        # 2. Sol poente sertanejo
-        sol_x = round(900 - self.camera.offset_x * 0.05)
-        sol_y = 380
-        pg.draw.circle(self.tela, (255, 230, 140), (sol_x, sol_y), 50)
-        pg.draw.circle(self.tela, (255, 200, 100), (sol_x, sol_y), 58, 4)
+            # Sol poente sertanejo
+            sol_x = round(900 - self.camera.offset_x * 0.05)
+            sol_y = 380
+            pg.draw.circle(self.tela, (255, 230, 140), (sol_x, sol_y), 50)
+            pg.draw.circle(self.tela, (255, 200, 100), (sol_x, sol_y), 58, 4)
 
-        # 3. Silhuetas de serras ao fundo (Parallax)
-        offset_serra1 = (self.camera.offset_x * 0.12) % 600
-        pontos_serra_longe = []
-        for i in range(-1, 4):
-            base_x = i * 600 - offset_serra1
-            pontos_serra_longe.extend([
-                (base_x, 500),
-                (base_x + 180, 410),
-                (base_x + 350, 480),
-                (base_x + 500, 390),
-                (base_x + 600, 500),
-            ])
-        pontos_serra_longe.append((LARGURA_TELA + 200, ALTURA_TELA))
-        pontos_serra_longe.append((-200, ALTURA_TELA))
-        pg.draw.polygon(self.tela, COR_SERRA_LONGE, pontos_serra_longe)
+            # Silhuetas de serras ao fundo (Parallax procedural)
+            offset_serra1 = (self.camera.offset_x * 0.12) % 600
+            pontos_serra_longe = []
+            for i in range(-1, 4):
+                base_x = i * 600 - offset_serra1
+                pontos_serra_longe.extend([
+                    (base_x, 500),
+                    (base_x + 180, 410),
+                    (base_x + 350, 480),
+                    (base_x + 500, 390),
+                    (base_x + 600, 500),
+                ])
+            pontos_serra_longe.append((LARGURA_TELA + 200, ALTURA_TELA))
+            pontos_serra_longe.append((-200, ALTURA_TELA))
+            pg.draw.polygon(self.tela, COR_SERRA_LONGE, pontos_serra_longe)
 
-        offset_serra2 = (self.camera.offset_x * 0.25) % 500
-        pontos_serra_perto = []
-        for i in range(-1, 5):
-            base_x = i * 500 - offset_serra2
-            pontos_serra_perto.extend([
-                (base_x, 560),
-                (base_x + 150, 470),
-                (base_x + 320, 530),
-                (base_x + 500, 560),
-            ])
-        pontos_serra_perto.append((LARGURA_TELA + 200, ALTURA_TELA))
-        pontos_serra_perto.append((-200, ALTURA_TELA))
-        pg.draw.polygon(self.tela, COR_SERRA_PERTO, pontos_serra_perto)
+            offset_serra2 = (self.camera.offset_x * 0.25) % 500
+            pontos_serra_perto = []
+            for i in range(-1, 5):
+                base_x = i * 500 - offset_serra2
+                pontos_serra_perto.extend([
+                    (base_x, 560),
+                    (base_x + 150, 470),
+                    (base_x + 320, 530),
+                    (base_x + 500, 560),
+                ])
+            pontos_serra_perto.append((LARGURA_TELA + 200, ALTURA_TELA))
+            pontos_serra_perto.append((-200, ALTURA_TELA))
+            pg.draw.polygon(self.tela, COR_SERRA_PERTO, pontos_serra_perto)
 
-        # 4. Elementos do Nível
+        # 2. Elementos do Nível
         for decoracao in self.nivel.decoracoes:
             decoracao.desenhar(self.tela, self.camera)
 
         for plataforma in self.nivel.plataformas:
             plataforma.desenhar(self.tela, self.camera)
+
+        for decoracao in self.nivel.decoracoes_chao:
+            decoracao.desenhar(self.tela, self.camera)
 
         for caixa in self.nivel.caixas:
             caixa.desenhar(self.tela, self.camera)

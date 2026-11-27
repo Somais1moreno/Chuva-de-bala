@@ -25,10 +25,25 @@ class Menu:
         self.tempo = 0.0
         self.aba_atual = "menu"  # "menu" ou "scores"
         self._inicializar_fontes()
+        self._inicializar_fundo()
 
         # Botões do rodapé
         self.btn_jogar_rect = pg.Rect(LARGURA_TELA // 2 - 280, 630, 240, 50)
         self.btn_score_rect = pg.Rect(LARGURA_TELA // 2 + 40, 630, 240, 50)
+
+    def _inicializar_fundo(self):
+        caminho_fundo = obter_caminho_asset("fundo_mapa.png")
+        self.fundo_mapa = None
+        if os.path.exists(caminho_fundo):
+            try:
+                img = pg.image.load(caminho_fundo).convert()
+                largura = max(
+                    LARGURA_TELA,
+                    round(img.get_width() * ALTURA_TELA / img.get_height()),
+                )
+                self.fundo_mapa = pg.transform.scale(img, (largura, ALTURA_TELA))
+            except Exception as erro:
+                print(f"[Aviso] Falha ao carregar fundo_mapa.png no Menu: {erro}")
 
     def _inicializar_fontes(self):
         caminho_fonte = obter_caminho_asset(FONTE_RETRO_ARQUIVO)
@@ -84,20 +99,27 @@ class Menu:
         return None
 
     def desenhar(self, tela: pg.Surface):
-        # 1. Fundo Gradiente Atmosférico
-        for y in range(0, ALTURA_TELA, 2):
-            fator = y / ALTURA_TELA
-            if fator < 0.6:
-                t = fator / 0.6
-                r = int(COR_CEU_TOPO[0] + (COR_CEU_MEIO[0] - COR_CEU_TOPO[0]) * t)
-                g = int(COR_CEU_TOPO[1] + (COR_CEU_MEIO[1] - COR_CEU_TOPO[1]) * t)
-                b = int(COR_CEU_TOPO[2] + (COR_CEU_MEIO[2] - COR_CEU_TOPO[2]) * t)
-            else:
-                t = (fator - 0.6) / 0.4
-                r = int(COR_CEU_MEIO[0] + (COR_CEU_HORIZONTE[0] - COR_CEU_MEIO[0]) * t)
-                g = int(COR_CEU_MEIO[1] + (COR_CEU_HORIZONTE[1] - COR_CEU_MEIO[1]) * t)
-                b = int(COR_CEU_MEIO[2] + (COR_CEU_HORIZONTE[2] - COR_CEU_MEIO[2]) * t)
-            pg.draw.rect(tela, (r, g, b), (0, y, LARGURA_TELA, 2))
+        # 1. Fundo (fundo_mapa.png ou gradiente procedural)
+        if self.fundo_mapa:
+            tela.blit(self.fundo_mapa, (0, 0))
+            # Véu translúcido escuro para garantir legibilidade dos textos e painéis
+            veu = pg.Surface((LARGURA_TELA, ALTURA_TELA), pg.SRCALPHA)
+            veu.fill((15, 10, 20, 120))
+            tela.blit(veu, (0, 0))
+        else:
+            for y in range(0, ALTURA_TELA, 2):
+                fator = y / ALTURA_TELA
+                if fator < 0.6:
+                    t = fator / 0.6
+                    r = int(COR_CEU_TOPO[0] + (COR_CEU_MEIO[0] - COR_CEU_TOPO[0]) * t)
+                    g = int(COR_CEU_TOPO[1] + (COR_CEU_MEIO[1] - COR_CEU_TOPO[1]) * t)
+                    b = int(COR_CEU_TOPO[2] + (COR_CEU_MEIO[2] - COR_CEU_TOPO[2]) * t)
+                else:
+                    t = (fator - 0.6) / 0.4
+                    r = int(COR_CEU_MEIO[0] + (COR_CEU_HORIZONTE[0] - COR_CEU_MEIO[0]) * t)
+                    g = int(COR_CEU_MEIO[1] + (COR_CEU_HORIZONTE[1] - COR_CEU_MEIO[1]) * t)
+                    b = int(COR_CEU_MEIO[2] + (COR_CEU_HORIZONTE[2] - COR_CEU_MEIO[2]) * t)
+                pg.draw.rect(tela, (r, g, b), (0, y, LARGURA_TELA, 2))
 
         # Silhueta de solo
         pg.draw.rect(tela, (25, 15, 20), pg.Rect(0, 630, LARGURA_TELA, 90))
