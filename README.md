@@ -99,9 +99,15 @@ Qualquer parâmetro do jogo pode ser alterado diretamente em `code/constantes.py
    * Completar os sprites do protagonista e do chefe e integrar efeitos visuais de disparo/impacto que ainda não estão ligados ao jogo.
 4. **Polimento das Telas Finais:**
    * Aprimorar as telas de vitória e derrota com mensagem temática e pontuação final.
-5. **Compilação e Entrega do Trabalho:**
-   * Gerar a build para Windows com `pyinstaller --noconfirm --onedir --windowed main.py`.
-   * Empacotar pasta com executável e a pasta `Assets/` em arquivo `.zip` para envio ao professor.
+5. **Compilação e Entrega do Trabalho:** executar `build_windows.bat` em um computador Windows. O script prepara o ambiente, compila com os assets e cria `ChuvaDeBalas-Windows.zip`, pronto para entrega.
+
+---
+
+## 📦 Build para Windows
+
+Extraia o projeto no Windows e execute `build_windows.bat` (duplo clique ou pelo CMD). O script cria `.venv-build`, instala `requirements-build.txt`, gera a pasta `dist/ChuvaDeBalas/` com o executável e seus arquivos de suporte e empacota tudo em `ChuvaDeBalas-Windows.zip`.
+
+O diretório `_internal/Assets/` dentro da build mantém a hierarquia esperada pelo carregador de recursos do PyInstaller. Envie o ZIP completo, não apenas o `.exe`.
 
 ---
 
@@ -109,7 +115,9 @@ Qualquer parâmetro do jogo pode ser alterado diretamente em `code/constantes.py
 
 ```bash
 cd chuva_de_balas
+python3 -m venv .venv
 source .venv/bin/activate
+python -m pip install -r requirements.txt
 python main.py
 ```
 *Ou diretamente via executável do ambiente virtual:*
